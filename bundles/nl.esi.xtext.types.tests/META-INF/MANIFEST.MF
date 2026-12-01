@@ -13,6 +13,6 @@ Require-Bundle: org.eclipse.xtext.testing,
  org.eclipse.equinox.common
  org.junit.jupiter.api.extension;version="[6.0.0,7.0.0)",
  org.junit.jupiter.api.function;version="[6.0.0,7.0.0)"
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Export-Package: nl.esi.xtext.types.tests;x-internal=true
 

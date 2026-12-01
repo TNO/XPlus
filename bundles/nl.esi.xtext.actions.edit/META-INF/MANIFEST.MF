@@ -8,7 +8,7 @@ Bundle-ClassPath: .
 Bundle-Activator: nl.esi.xtext.actions.actions.provider.ActionsEditPlugin$Implementation
 Bundle-Vendor: %providerName
 Bundle-Localization: plugin
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Export-Package: nl.esi.xtext.actions.actions.provider
 Require-Bundle: org.eclipse.core.runtime,
  nl.esi.xtext.actions,

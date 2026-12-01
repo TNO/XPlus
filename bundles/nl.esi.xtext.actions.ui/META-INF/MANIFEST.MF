@@ -19,7 +19,7 @@ Require-Bundle: nl.esi.xtext.actions;visibility:=reexport,
  org.eclipse.xtend.lib;bundle-version="2.14.0";resolution:=optional,
  org.eclipse.xtext.xbase.lib;bundle-version="2.15.0"
 Import-Package: org.apache.log4j
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Export-Package: nl.esi.xtext.actions.ui,
  nl.esi.xtext.actions.ui.internal,
  nl.esi.xtext.actions.ui.labeling,
