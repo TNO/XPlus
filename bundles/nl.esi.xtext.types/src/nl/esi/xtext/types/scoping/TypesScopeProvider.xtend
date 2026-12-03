@@ -42,15 +42,14 @@ import org.eclipse.xtext.scoping.impl.SimpleScope
  */
 class TypesScopeProvider extends AbstractTypesScopeProvider {
     /* The types as defined in types.types are bool, void, int, real, string, any and id 
-     * * bool becomes a keyword in the language (see nl.esi.xtext.common.lang.Base)
      * * void has no reference
      * * any becomes a star (*) in nl.esi...exrpessions.xtext#ExpressionAny
      * * id has no meaningful use as a base type
-     * The remaining built-ins (int, real, string) as well as any user-declared SimpleTypeDecl
+     * The remaining built-ins (int, real, string, bool) as well as any user-declared SimpleTypeDecl
      * (e.g. 'type AType based on int', and in turn 'type BType based on AType') are valid bases;
      * only self-reference is excluded.
      * */
-    static val EXCLUDED_BASE_TYPES = #{'bool', 'void', 'any', 'id'}
+    static val EXCLUDED_BASE_TYPES = #{'void', 'any', 'id'}
 
     @Inject
     ResourceDescriptionsProvider resourceDescriptionsProvider
