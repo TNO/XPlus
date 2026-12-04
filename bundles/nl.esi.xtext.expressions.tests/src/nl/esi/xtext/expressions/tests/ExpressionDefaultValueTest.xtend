@@ -91,6 +91,22 @@ class ExpressionDefaultValueTest {
     }
 
     @Test
+    def void declaredBoolDefaultValueIsUsed() {
+        val model = parse('''
+            type AFlag based on bool = true
+        ''')
+        val aFlag = model.simpleType('AFlag')
+
+        val defaultValue = aFlag.createDefaultValue[true]
+        Assertions.assertTrue(defaultValue instanceof ExpressionConstantBool)
+        Assertions.assertEquals(true, (defaultValue as ExpressionConstantBool).value)
+
+        // The returned expression must be a copy, not the declared expression instance itself,
+        // so it can safely be attached elsewhere (e.g. as a field value in a generated record).
+        Assertions.assertNotSame(aFlag.defaultValueExpression, defaultValue)
+    }
+
+    @Test
     def void defaultValueIsInheritedFromBaseType() {
         val model = parse('''
             type AType based on int = 3
@@ -169,6 +185,16 @@ class ExpressionDefaultValueTest {
         val negType = model.simpleType('NegType')
 
         Assertions.assertEquals("-5", negType.generateDefaultValue[true].toString)
+    }
+
+    @Test
+    def void generateDefaultValueUsesDeclaredBoolDefault() {
+        val model = parse('''
+            type AFlag based on bool = true
+        ''')
+        val aFlag = model.simpleType('AFlag')
+
+        Assertions.assertEquals("true", aFlag.generateDefaultValue[true].toString)
     }
 
     @Test
