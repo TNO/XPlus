@@ -15,6 +15,8 @@ package nl.esi.xtext.types.tests
 import com.google.inject.Inject
 import nl.esi.xtext.common.lang.base.ModelContainer
 import nl.esi.xtext.common.lang.utilities.EcoreUtil3
+import nl.esi.xtext.types.types.SimpleTypeDecl
+import nl.esi.xtext.types.types.TypesModel
 import org.eclipse.xtext.testing.InjectWith
 import org.eclipse.xtext.testing.extensions.InjectionExtension
 import org.eclipse.xtext.testing.util.ParseHelper
@@ -74,5 +76,20 @@ class TypesParsingTest {
             d.children.forEach[Assertions.assertTrue(message.contains("Duplicate type"))]
             d.children.forEach[Assertions.assertTrue(message.contains("foo"))]
         }
+    }
+
+    @Test
+    def void testBasedOnBool() {
+        val model = parseHelper.parse('''
+            type aBool based on bool
+        ''') as TypesModel
+        Assertions.assertNotNull(model)
+        EcoreUtil3.validate(model)
+
+        val aBool = model.types.filter(SimpleTypeDecl).findFirst[name == "aBool"]
+        Assertions.assertNotNull(aBool)
+        Assertions.assertNotNull(aBool.base, "Expected 'based on bool' to resolve to a base type")
+        Assertions.assertEquals("bool", aBool.base.name)
+        Assertions.assertFalse(aBool.base.eIsProxy, "Base type reference should be resolved, not a proxy")
     }
 }
