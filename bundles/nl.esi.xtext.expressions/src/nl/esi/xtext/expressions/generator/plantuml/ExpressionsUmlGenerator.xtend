@@ -141,7 +141,7 @@ class ExpressionsUmlGenerator extends XPlusGenerator{
     '''«expr.type.name»::«expr.literal.name»'''
     
     def dispatch CharSequence generateExpression(ExpressionRecord expr)
-    '''«expr.type.name»{«FOR f : expr.fields SEPARATOR ', '»«f.recordField.name» = «generateExpression(f.exp)»«ENDFOR»}'''
+    '''«IF expr.type !== null»«expr.type.name»«ELSE»rec «ENDIF»{«FOR f : expr.fields SEPARATOR ', '»«f.recordField.name» = «generateExpression(f.exp)»«ENDFOR»}'''
     
     def dispatch CharSequence generateExpression(ExpressionRecordAccess expr)
     '''«generateExpression(expr.record)».«expr.field.name»'''

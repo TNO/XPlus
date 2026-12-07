@@ -98,7 +98,7 @@ class ExpressionValidationTest {
             MyEnum ^e = MyEnum::A
             int[] v = <int[]>[1, 2, 3]
             record MyRecord { int field1, string field2 }
-            MyRecord rec = MyRecord{field1 = 1, field2 = "x"}
+            MyRecord myRecord = MyRecord{field1 = 1, field2 = "x"}
             map<int, string> m = <map<int, string>>{1 -> "a", 2 -> "b"}
             bool n = null
         ''')
@@ -177,8 +177,8 @@ class ExpressionValidationTest {
     def void testPostfixOperators() {
         validate('''
             record MyRecord { int field1, string field2 }
-            MyRecord rec = MyRecord{field1 = 1, field2 = "x"}
-            int f = rec.field1
+            MyRecord ^rec = MyRecord{field1 = 1, field2 = "x"}
+            int f = ^rec.field1
             map<int, string> m = <map<int, string>>{1 -> "a"}
             string v = m[1]
         ''')
@@ -386,18 +386,18 @@ class ExpressionValidationTest {
     @Test
     def void testVectorElementTypeInferredFromLiterals() {
         validate('''
-            int[] v = [1, 2, 3]
-            real[] r = [1.0, 2.5]
-            string[] s = ["a", "b"]
-            bool[] b = [true, false]
+            int[] v = vec [1, 2, 3]
+            real[] r = vec [1.0, 2.5]
+            string[] s = vec ["a", "b"]
+            bool[] b = vec [true, false]
         ''')
     }
 
     @Test
     def void testMapKeyValueTypesInferredFromLiterals() {
         validate('''
-            map<int, string> m = {1 -> "a", 2 -> "b"}
-            map<string, real> m2 = {"x" -> 1.0}
+            map<int, string> m = map {1 -> "a", 2 -> "b"}
+            map<string, real> m2 = map {"x" -> 1.0}
         ''')
     }
 
@@ -417,7 +417,7 @@ class ExpressionValidationTest {
             }
             B b = B { a = "b", b = "b" }
             C c = C { a = "c", c = "c" }
-            A[] mixed = [b, c]
+            A[] mixed = vec [b, c]
         ''')
     }
 
@@ -425,7 +425,7 @@ class ExpressionValidationTest {
     def void testNestedVectorElementTypeInferred() {
         // The element type itself can be a vector type that is also inferred (recursively, via typeOf).
         validate('''
-            string[][] listOfLists = [['a','b'], ['c']]
+            string[][] listOfLists = vec [vec ['a','b'], vec ['c']]
         ''')
     }
 
@@ -436,7 +436,7 @@ class ExpressionValidationTest {
         // no longer rejected - see #testEmptyVectorWithoutAnnotationIsRejected for a position where the
         // expected type is NOT available and the literal is still rejected.
         validate('''
-            int[] v = []
+            int[] v = vec []
         ''')
     }
 
@@ -444,7 +444,7 @@ class ExpressionValidationTest {
     def void testEmptyMapWithTopDownExpectedTypeIsAccepted() {
         // See #testEmptyVectorWithTopDownExpectedTypeIsAccepted.
         validate('''
-            map<int, string> m = {}
+            map<int, string> m = map {}
         ''')
     }
 
@@ -454,7 +454,7 @@ class ExpressionValidationTest {
         // (ExpressionsUtilities#expectedTypeOf does not resolve one through a bracket) - i.e. a position
         // where the empty literal truly cannot be typed at all, unlike a plain VariableDecl initializer.
         validateExpectingError('''
-            int[] v = ([])
+            int[] v = (vec [])
         ''', "Cannot infer the type of an empty vector literal")
     }
 
@@ -462,7 +462,7 @@ class ExpressionValidationTest {
     def void testEmptyMapWithoutAnnotationIsRejected() {
         // See #testEmptyVectorWithoutAnnotationIsRejected.
         validateExpectingError('''
-            map<int, string> m = ({})
+            map<int, string> m = (map {})
         ''', "Cannot infer the type of an empty map literal")
     }
 
@@ -470,15 +470,132 @@ class ExpressionValidationTest {
     def void testVectorWithoutCommonElementTypeIsRejected() {
         // int and string share no common type, so nothing can be inferred without an explicit annotation.
         validateExpectingError('''
-            int[] v = [1, "a"]
+            int[] v = vec [1, "a"]
         ''', "Cannot infer a common element type for the vector literal")
     }
 
     @Test
     def void testMapWithoutCommonValueTypeIsRejected() {
         validateExpectingError('''
-            map<int, string> m = {1 -> "a", 2 -> 2}
+            map<int, string> m = map {1 -> "a", 2 -> 2}
         ''', "Cannot infer a common type for the map literal's keys/values")
+    }
+
+    /*
+     * --- 'rec' literals: record type omitted, inferred top-down (see ExpressionsUtilities#recordTypeOf) ---
+     */
+
+    @Test
+    def void testRecTypeInferredFromVariableType() {
+        validate('''
+            record Person {
+                string name
+                int age
+            }
+            Person p = rec { name = "Alice", age = 30 }
+        ''')
+    }
+
+    @Test
+    def void testRecEmptyTypeInferredFromVariableType() {
+        validate('''
+            record Person {
+                string name
+            }
+            Person p = rec {}
+        ''')
+    }
+
+    @Test
+    def void testRecTypeInferredFromVectorElementType() {
+        validate('''
+            record Person {
+                string name
+            }
+            Person[] ps = vec [rec { name = "A" }, rec { name = "B" }]
+        ''')
+    }
+
+    @Test
+    def void testRecTypeInferredFromAnnotatedVectorElementType() {
+        validate('''
+            record Person {
+                string name
+            }
+            Person[] ps = <Person[]>[rec { name = "A" }]
+        ''')
+    }
+
+    @Test
+    def void testRecTypeInferredFromMapValueType() {
+        validate('''
+            record Person {
+                string name
+            }
+            map<int, Person> m = map {1 -> rec { name = "A" }}
+        ''')
+    }
+
+    @Test
+    def void testRecTypeInferredFromNestedRecordField() {
+        validate('''
+            record Address {
+                string city
+            }
+            record Person {
+                string name
+                Address address
+            }
+            Person p = rec { name = "A", address = rec { city = "Eindhoven" } }
+        ''')
+    }
+
+    @Test
+    def void testRecAsRecordFieldDefaultValueIsRejected() {
+        // Declared default values must be constant expressions (literals, optionally negated), so a
+        // record literal - 'rec' or explicitly typed - is not allowed there, regardless of type inference.
+        validateExpectingError('''
+            record Address {
+                string city
+            }
+            record Person {
+                Address address = rec { city = "Eindhoven" }
+            }
+        ''', "constant expression")
+    }
+
+    @Test
+    def void testRecFieldTypeMismatchIsRejected() {
+        validateExpectingError('''
+            record Person {
+                string name
+            }
+            Person p = rec { name = 1 }
+        ''', "Type mismatch")
+    }
+
+    @Test
+    def void testRecWithoutExpectedTypeIsRejected() {
+        // Inside brackets there is no top-down expected type, so the record type cannot be determined.
+        validateExpectingError('''
+            record Person {
+                string name
+            }
+            Person p = (rec { name = "A" })
+        ''', "Cannot infer the record type")
+    }
+
+    @Test
+    def void testRecAsFunctionArgumentIsRejected() {
+        // Function-call arguments deliberately do not provide an expected type for 'rec'
+        // (resolving the callee needs the argument types, which would be cyclic).
+        validateExpectingError('''
+            record Person {
+                string name
+            }
+            function string nameOf(Person p)
+            string n = nameOf(rec { name = "A" })
+        ''', "Cannot infer the record type")
     }
 
     private def validate(String text) {

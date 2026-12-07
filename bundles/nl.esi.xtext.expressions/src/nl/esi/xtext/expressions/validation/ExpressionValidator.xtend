@@ -258,13 +258,20 @@ class ExpressionValidator extends AbstractExpressionValidator {
 				}
 			}
 			ExpressionRecord : {
+				val recordType = e.recordTypeOf
+				if (recordType === null) {
+					if (e.type === null) {
+						error("Cannot infer the record type of 'rec'; use it where a record type is expected (e.g. a variable, record field or vector/map element of a record type), or specify the type explicitly", e, ExpressionPackage.Literals.EXPRESSION_RECORD__FIELDS)
+					}
+					return
+				}
 				for(f : e.fields){
 				    var counter = e.fields.stream.filter(r| r.recordField.name == f.recordField.name).count
 				    if (counter > 1) {
 				        error('Duplicated field name', e, ExpressionPackage.Literals.EXPRESSION_RECORD__FIELDS, e.fields.indexOf(f))
 				    }
-				    for(var i=0; i<getAllFields(e.type).size;i++) {
-				        var field = getAllFields(e.type).get(i)
+				    for(var i=0; i<getAllFields(recordType).size;i++) {
+				        var field = getAllFields(recordType).get(i)
 				        if (f.recordField.name.equals(field.name)){
 				            //type checking
 				            val expType = f.exp?.typeOf
@@ -517,7 +524,7 @@ class ExpressionValidator extends AbstractExpressionValidator {
 	
 	@Check
 	def checkDuplicatedRecordTypes(ExpressionRecord er){
-		if(isAmbigousType(er, er.type.name, ExpressionPackage.Literals.EXPRESSION_RECORD__TYPE))
+		if(er.type !== null && isAmbigousType(er, er.type.name, ExpressionPackage.Literals.EXPRESSION_RECORD__TYPE))
 			error('Several record types with this name exist. Use an explicit interface name.', ExpressionPackage.Literals.EXPRESSION_RECORD__TYPE)
 	}
 	

@@ -238,7 +238,7 @@ class ExpressionsUtilities {
             ExpressionBracket : e.sub?.typeOf
             ExpressionEnumLiteral : e.type
             ExpressionNullLiteral : BasicTypes.getAnyType(e)
-            ExpressionRecord : e.type
+            ExpressionRecord : e.recordTypeOf
             ExpressionRecordAccess : e.field?.type?.typeObject
             ExpressionAny : BasicTypes.getAnyType(e)
             ExpressionFunctionCall : e.inferActualReturnType.typeObject
@@ -479,6 +479,17 @@ class ExpressionsUtilities {
     }
 
     /**
+     * The record type of {@code e}: its explicit {@code type}, or - for a type-less {@code rec { ... }}
+     * literal - the record type expected from the position it occurs in (see {@link #expectedTypeOf}).
+     * Returns {@code null} if neither is available.
+     */
+    def static RecordTypeDecl recordTypeOf(ExpressionRecord e) {
+        if (e.type !== null) return e.type
+        val expected = e.expectedTypeOf(false)
+        return if (expected instanceof RecordTypeDecl) expected else null
+    }
+
+    /**
      * Returns the type expected of {@code e} from the position it occurs in - the "top-down" type known
      * from {@code e}'s container, independent of {@code e}'s own content - or {@code null} if {@code e}
      * occurs in a position with no statically known expected type (e.g. a plain operand of a binary
@@ -501,6 +512,15 @@ class ExpressionsUtilities {
      * that sibling's inference may in turn depend on {@code e}.
      */
     def static TypeObject expectedTypeOf(Expression e) {
+        expectedTypeOf(e, true)
+    }
+
+    /**
+     * @param allowCalls whether function-call arguments may supply the expected type. Must be {@code false}
+     * when resolving the type of a type-less {@code rec} literal: resolving the called function (overload
+     * scope) needs the argument types, so using the callee's parameter type would be cyclic.
+     */
+    private def static TypeObject expectedTypeOf(Expression e, boolean allowCalls) {
         if (e === null) return null
         return switch (container : e.eContainer) {
             VariableDecl case container.expression === e:
@@ -516,18 +536,21 @@ class ExpressionsUtilities {
                 container.recordField?.type?.typeObject
 
             Pair case container.eContainer instanceof ExpressionMap: {
-                val mapType = (container.eContainer as ExpressionMap).typeAnnotation?.type?.typeObject
-                if (container.value === e) mapType?.valueType
-                else if (container.key === e) mapType?.keyType
+                val map = container.eContainer as ExpressionMap
+                // Explicit annotation first, else the map's own expected type (top-down only, no cycle)
+                val mapType = map.typeAnnotation?.type?.typeObject ?: map.expectedTypeOf(allowCalls)
+                if (mapType === null || !mapType.mapType) null
+                else if (container.value === e) mapType.valueType
+                else if (container.key === e) mapType.keyType
                 else null
             }
 
             ExpressionVector case container.elements.contains(e): {
-                val vectorType = container.typeAnnotation?.type?.typeObject
+                val vectorType = container.typeAnnotation?.type?.typeObject ?: container.expectedTypeOf(allowCalls)
                 if (vectorType !== null && vectorType.vectorType) vectorType.elementType else null
             }
 
-            ParameterizedRef case container.args.contains(e): {
+            ParameterizedRef case allowCalls && container.args.contains(e): {
                 val decl = container.parameterizedDecl
                 val idx = container.args.indexOf(e)
                 if (decl !== null && !decl.eIsProxy && idx >= 0 && idx < decl.params.size) {
@@ -536,7 +559,7 @@ class ExpressionsUtilities {
                 } else null
             }
 
-            NamedArgument case container.arg === e && container.eContainer instanceof ParameterizedRef: {
+            NamedArgument case allowCalls && container.arg === e && container.eContainer instanceof ParameterizedRef: {
                 val decl = (container.eContainer as ParameterizedRef).parameterizedDecl
                 if (decl !== null && !decl.eIsProxy) {
                     val paramIdx = decl.params.map[name].indexOf(container.name)
