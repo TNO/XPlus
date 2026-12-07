@@ -13,13 +13,14 @@ import com.google.inject.Inject
 import com.google.inject.Provider
 import java.io.File
 import java.io.FilenameFilter
+import java.io.PrintStream
+import java.io.PrintWriter
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.text.MessageFormat
 import java.util.Comparator
-import java.util.List
 import nl.esi.xtext.common.lang.reporting.IStatusReporting
 import nl.esi.xtext.common.lang.reporting.Severity
 import nl.esi.xtext.common.lang.reporting.StatusReport
@@ -139,9 +140,11 @@ class XPlusMain {
 
 	@Inject GeneratorDelegate generator
 
-	@Inject JavaIoFileSystemAccess fileAccess
+	/** A new file system access is created for every run, it is stateful and must not be shared. */
+	@Inject Provider<JavaIoFileSystemAccess> fileAccessProvider
 	
-	@Inject IStatusReporting statusReporting
+	/** Only used by the CLI path ({@link #read()}); {@link #generate} uses a collector per run. */
+	@com.google.inject.Inject(optional = true) IStatusReporting statusReporting
 
 	String[] args
 	String description
@@ -155,50 +158,60 @@ class XPlusMain {
 		this.ext = ext
 	}
 
+	/** The run for the CLI: reports to the injected collector (if any) and prints to System.out/err. */
+	private def XPlusRun newCliRun() {
+		val StatusReportCollector collector = if (statusReporting instanceof StatusReportCollector)
+				statusReporting
+			else
+				new StatusReportCollector
+		new XPlusRun(collector, fileAccessProvider.get, System.out, System.err)
+	}
+
 	def read() {
+		val run = newCliRun
 
 		val options = createOptions
 		if (args.empty) {
-			abort(ERR_LOCATION_MISSING, options)
+			abort(run, ERR_LOCATION_MISSING, options)
 			return
 		}
 
 		val parser = new DefaultParser;
 		val cmdLine = parser.parse(options, args);
 		if (cmdLine.hasOption(OPT_HELP)) {
-			showInfo(description, options)
+			showInfo(run, description, options)
 		} else {
 			if (cmdLine.hasOption(OPT_STEPSFILES)){
-				stepsParserOPT(cmdLine, options)
+				stepsParserOPT(run, cmdLine, options)
 			}
 			
 			if (cmdLine.hasOption(OPT_TESTSPECIFICATION)){
-				testSpecificationOPT(cmdLine, options)
+				testSpecificationOPT(run, cmdLine, options)
 			}
 			
 			if (cmdLine.hasOption(OPT_ORIGINALFEATURES)
 				&& cmdLine.hasOption(OPT_UPDATEDFEATURES)
 			){
-				specDiffOPT(cmdLine, options)
+				specDiffOPT(run, cmdLine, options)
 			}
 			
 			if (cmdLine.hasOption(OPT_LOCATION)){
-				monitoringOPT(cmdLine, options)
+				monitoringOPT(run, cmdLine, options)
 			}
 		}
 	}
 	
-	def testSpecificationOPT(CommandLine cmdLine, Options options) {
+	def testSpecificationOPT(XPlusRun run, CommandLine cmdLine, Options options) {
 		// var ResourceSet set
 		val set = resourceSetProvider.get
 		val tspecPath = getLocation(cmdLine, OPT_TESTSPECIFICATION)
 		val outputdir = getOutputdir(cmdLine, tspecPath, OPT_TESTSPECIFICATIONOUTPUT)
 		
-		System.out.println(INFO_OUTPUT + outputdir)
-		cleanOutput(cmdLine, outputdir)
+		run.info(INFO_OUTPUT + outputdir)
+		cleanOutput(run, cmdLine, outputdir)
 		
 		if (tspecPath === null) {
-			abort(ERR_LOCATION_MISSING, options)
+			abort(run, ERR_LOCATION_MISSING, options)
 			return
 		}
 
@@ -216,13 +229,13 @@ class XPlusMain {
 		var cliContext = new TestSpecContext(tspecPath)
 
 		// Configure and start the generator
-		fileAccess.outputPath = outputdir.toString
-		setXPlusGen(fileAccess, outputdir.toString)
+		run.fileAccess.outputPath = outputdir.toString
+		setXPlusGen(run.fileAccess, outputdir.toString)
 		
-		generator.generate(resource, fileAccess, cliContext)
+		generator.generate(resource, run.fileAccess, cliContext)
 	}
 
-	def specDiffOPT(CommandLine cmdLine, Options options) {
+	def specDiffOPT(XPlusRun run, CommandLine cmdLine, Options options) {
 		val oriFeaturePath = getLocation(cmdLine, OPT_ORIGINALFEATURES)
 		val updFeaturePath = getLocation(cmdLine, OPT_UPDATEDFEATURES)
 		val oritcPath = getLocation(cmdLine, OPT_ORIGINALTESTCONFIG)
@@ -232,20 +245,20 @@ class XPlusMain {
 		val sensitivity = cmdLine.getOptionValue(OPT_SENSITIVITY)
 		val outputdir = getOutputdir(cmdLine, oriFeaturePath, OPT_SPECDIFFOUTPUT) 
 		
-		System.out.println(INFO_OUTPUT + outputdir)
-		cleanOutput(cmdLine, outputdir)
+		run.info(INFO_OUTPUT + outputdir)
+		cleanOutput(run, cmdLine, outputdir)
 		if (oriFeaturePath === null
 			|| updFeaturePath === null
 		){
-			abort(ERR_LOCATION_MISSING, options)
+			abort(run, ERR_LOCATION_MISSING, options)
 			return
 		}
 		if (!Files.exists(oriFeaturePath, LinkOption.NOFOLLOW_LINKS)) {
-			abort(ERR_LOCATION_WRONG + oriFeaturePath.toString)
+			abort(run, ERR_LOCATION_WRONG + oriFeaturePath.toString)
 			return
 		}
 		if (!Files.exists(updFeaturePath, LinkOption.NOFOLLOW_LINKS)) {
-			abort(ERR_LOCATION_WRONG + updFeaturePath.toString)
+			abort(run, ERR_LOCATION_WRONG + updFeaturePath.toString)
 			return
 		}
 
@@ -254,82 +267,82 @@ class XPlusMain {
         if (cmdLine.hasOption(OPT_IOVERLAP)) ignoreOverlap = true
         if (cmdLine.hasOption(OPT_ICONTEXT)) ignoreContext = true
 
-		runSpecDiff(oriFeaturePath, updFeaturePath, oritcPath, updtcPath, oriscPath, updscPath, Integer.parseInt(sensitivity), outputdir.toString, ignoreOverlap, ignoreContext)
-		System.out.println(INFO_GENERATION_FINISHED)
+		runSpecDiff(run, oriFeaturePath, updFeaturePath, oritcPath, updtcPath, oriscPath, updscPath, Integer.parseInt(sensitivity), outputdir.toString, ignoreOverlap, ignoreContext)
+		run.info(INFO_GENERATION_FINISHED)
 	}
 	
-	def stepsParserOPT(CommandLine cmdLine, Options options) {
+	def stepsParserOPT(XPlusRun run, CommandLine cmdLine, Options options) {
 		val stepPath = getLocation(cmdLine, OPT_STEPSFILES)
 		if (stepPath === null) {
-			abort(ERR_LOCATION_MISSING, options)
+			abort(run, ERR_LOCATION_MISSING, options)
 			return
 		}
 		if (!Files.exists(stepPath, LinkOption.NOFOLLOW_LINKS)) {
-			abort(ERR_LOCATION_WRONG + stepPath.toString)
+			abort(run, ERR_LOCATION_WRONG + stepPath.toString)
 			return
 		}
 		val context = cmdLine.getOptionValue(OPT_CONTEXT)
 		if (context === null) {
-			abort(ERR_CONTEXT_MISSING)
+			abort(run, ERR_CONTEXT_MISSING)
 			return
 		}
 		val outputdir = Paths.get(cmdLine.getOptionValue(OPT_TESTCONFIGOUTPUT))
-		System.out.println(INFO_OUTPUT + outputdir)
-		cleanOutput(cmdLine, outputdir)
+		run.info(INFO_OUTPUT + outputdir)
+		cleanOutput(run, cmdLine, outputdir)
 		
 		if (Files.isDirectory(stepPath, LinkOption.NOFOLLOW_LINKS)) {
-			println(MessageFormat.format(INFO_SEARCHING, "StepDefinition", ".cs", stepPath.toString))
+			run.info(MessageFormat.format(INFO_SEARCHING, "StepDefinition", ".cs", stepPath.toString))
 			val dir = new File(stepPath.toString)
 			val stepFiles = dir.listFiles(createFileFilter(".cs"));
 			if (stepFiles.empty) {
-				System.out.println(INFO_EMPTY_LOCATION + stepPath.toString)
+				run.info(INFO_EMPTY_LOCATION + stepPath.toString)
 			}
 		}
-		runParser(stepPath, context, outputdir.toString)
-		System.out.println("Output to: " + outputdir.toString)
-		System.out.println(INFO_GENERATION_FINISHED)
+		runParser(run, stepPath, context, outputdir.toString)
+		run.info("Output to: " + outputdir.toString)
+		run.info(INFO_GENERATION_FINISHED)
 	}
 	
-	def monitoringOPT(CommandLine cmdLine, Options options) {
+	def monitoringOPT(XPlusRun run, CommandLine cmdLine, Options options) {
 		val locationPath = getLocation(cmdLine, OPT_LOCATION)
 		if (locationPath === null) {
-			abort(ERR_LOCATION_MISSING, options)
+			abort(run, ERR_LOCATION_MISSING, options)
 			return
 		}
 		if (!Files.exists(locationPath, LinkOption.NOFOLLOW_LINKS)) {
-			abort(ERR_LOCATION_WRONG + locationPath.toString)
+			abort(run, ERR_LOCATION_WRONG + locationPath.toString)
 			return
 		}
 
 		val validation = cmdLine.getOptionValue(OPT_VALIDATION) === null
 		val outputdir = getOutputdir(cmdLine, locationPath, OPT_OUTPUT)
-		System.out.println(INFO_OUTPUT + outputdir)
-		cleanOutput(cmdLine, outputdir)
+		run.info(INFO_OUTPUT + outputdir)
+		cleanOutput(run, cmdLine, outputdir)
 		
 		if (Files.isDirectory(locationPath, LinkOption.NOFOLLOW_LINKS)) {
-			println(MessageFormat.format(INFO_SEARCHING, language, ext, locationPath.toString))
+			run.info(MessageFormat.format(INFO_SEARCHING, language, ext, locationPath.toString))
 			val dir = new File(locationPath.toString)
 			val prjFiles = dir.listFiles(createFileFilter(ext));
 			for (file : prjFiles) {
-				runGeneration(file.absolutePath, outputdir.toString, validation)
-				if( reports.exists[getSeverityLevel == Severity.ERROR]) {
-                    exit(StatusReportHelper.errorReport(INFO_STOP, getReports()), null)    
+				runGeneration(run, file.absolutePath, outputdir.toString, validation)
+				if( run.reports.exists[getSeverityLevel == Severity.ERROR]) {
+                    exit(run, StatusReportHelper.errorReport(INFO_STOP, run.reports), null)    
 				}
 			}
 			if (prjFiles.empty) {
-				System.out.println(INFO_EMPTY_LOCATION + locationPath.toString)
+				run.info(INFO_EMPTY_LOCATION + locationPath.toString)
 			}
 
 		} else {
-			runGeneration(locationPath.toString, outputdir.toString, validation)
-            if( reports.exists[severity == Severity.ERROR]) {
-                exit(StatusReportHelper.errorReport(INFO_STOP, getReports()), null)    
+			runGeneration(run, locationPath.toString, outputdir.toString, validation)
+            if( run.reports.exists[severity == Severity.ERROR]) {
+                exit(run, StatusReportHelper.errorReport(INFO_STOP, run.reports), null)    
             }
 		}
-		System.out.println(INFO_GENERATION_FINISHED)
-		System.out.println("")
-		System.out.println(INFO_XPLUS_FINISHED)
-		exit(StatusReportHelper.infoReport(INFO_GENERATION_FINISHED, getReports()), null)	
+		run.info(INFO_GENERATION_FINISHED)
+		run.info("")
+		run.info(INFO_XPLUS_FINISHED)
+		exit(run, StatusReportHelper.infoReport(INFO_GENERATION_FINISHED, run.reports), null)	
 	}
 
 	def Options createOptions() {
@@ -357,9 +370,13 @@ class XPlusMain {
 		options.addOption(OPT_TESTSPECIFICATION_C, OPT_TESTSPECIFICATION, true, OPT_TESTSPECIFICATION_DESCRIPTION)
 	}
 
-	def showInfo(String description, Options options) {
+	def showInfo(XPlusRun run, String description, Options options) {
 		val formatter = new HelpFormatter();
-		formatter.printHelp(description, options);
+		// Same as formatter.printHelp(description, options), but to the sink of the run
+		val writer = new PrintWriter(run.out)
+		formatter.printHelp(writer, formatter.width, description, null, options, formatter.leftPadding,
+			formatter.descPadding, null, false)
+		writer.flush
 	}
 
 	def createFileFilter(String ext) {
@@ -409,12 +426,12 @@ class XPlusMain {
 		}
 	}
 	
-	def runSpecDiff(Path oriFeature, Path updFeature, Path oriTC, Path updTC, Path oriSC, Path updSC, int sensitivity, String outputdir, boolean ignoreOverlap, boolean ignoreContext){
+	def runSpecDiff(XPlusRun run, Path oriFeature, Path updFeature, Path oriTC, Path updTC, Path oriSC, Path updSC, int sensitivity, String outputdir, boolean ignoreOverlap, boolean ignoreContext){
 		// Load the resource
-		System.out.println(INFO_READING)
+		run.info(INFO_READING)
 		
-		System.out.println(oriFeature.toString.replace("\\","\\\\"))
-		System.out.println(updFeature.toString.replace("\\","\\\\"))
+		run.info(oriFeature.toString.replace("\\","\\\\"))
+		run.info(updFeature.toString.replace("\\","\\\\"))
 		var oriTCPath = ""
 		var oriSCPath = ""
 		var updTCPath = ""
@@ -460,15 +477,15 @@ class XPlusMain {
 		var cliContext = new SpecDiffContext(oriFeature.toString, updFeature.toString, sensitivity)
 
 		// Configure and start the generator
-		fileAccess.outputPath = outputdir
-		setXPlusGen(fileAccess, outputdir)
+		run.fileAccess.outputPath = outputdir
+		setXPlusGen(run.fileAccess, outputdir)
 		
-		generator.generate(resource, fileAccess, cliContext)
+		generator.generate(resource, run.fileAccess, cliContext)
 	}
 	
-	def runParser(Path stepsPath, String context, String outputdir){
+	def runParser(XPlusRun run, Path stepsPath, String context, String outputdir){
 		// Load the resource
-		System.out.println(INFO_READING + stepsPath)
+		run.info(INFO_READING + stepsPath)
 		
 		val set = resourceSetProvider.get
 		set.createResource(URI.createURI("Example.prj")).load(new StringInputStream('''
@@ -481,48 +498,88 @@ class XPlusMain {
 		var contexts = context.split(' ')
 		var cliContext = new StepsParserContext(stepsPath.toString, contexts, outputdir)
 		// Configure and start the generator
-		fileAccess.outputPath = outputdir
-		setXPlusGen(fileAccess, outputdir)
+		run.fileAccess.outputPath = outputdir
+		setXPlusGen(run.fileAccess, outputdir)
 		
-		generator.generate(resource, fileAccess, cliContext)
+		generator.generate(resource, run.fileAccess, cliContext)
 	}
 
-	def void runGeneration(String string, String outputdir, Boolean validation) {
+	/**
+	 * Generates the given project file within the current process, without terminating the JVM.
+	 * The resulting status report is also stored as 'report/StatusReport.json' in the output directory.
+	 * Intended for embedding (e.g. in a server), as opposed to {@link #read()} that calls System.exit.
+	 * This method is safe to call concurrently: every call uses its own report collector,
+	 * file system access and xplus-gen output configuration.
+	 * Output is written to System.out / System.err, see {@link #generate(String, String, boolean, PrintStream, PrintStream)}.
+	 * 
+	 * @param projectFile the project file to generate
+	 * @param outputdir the output directory, e.g. '.../src-gen'
+	 * @param validation whether the project should be validated before generation
+	 * @return the status report of this generation only
+	 */
+	def StatusReport generate(String projectFile, String outputdir, boolean validation) {
+		generate(projectFile, outputdir, validation, System.out, System.err)
+	}
+
+	/**
+	 * Same as {@link #generate(String, String, boolean)}, but prints progress to the given streams.
+	 * 
+	 * @param out the sink for informational output of this run
+	 * @param err the sink for error output of this run
+	 */
+	def StatusReport generate(String projectFile, String outputdir, boolean validation, PrintStream out, PrintStream err) {
+		val run = new XPlusRun(new StatusReportCollector, fileAccessProvider.get, out, err)
+		run.fileAccess.outputPath = outputdir
+		try {
+			runGeneration(run, projectFile, outputdir, validation)
+		} catch (Exception e) {
+			run.reporting.addReport(e)
+		}
+		val runReports = run.reports
+		val report = if (runReports.exists[isError])
+				StatusReportHelper.errorReport(INFO_STOP, runReports)
+			else
+				StatusReportHelper.infoReport(INFO_GENERATION_FINISHED, runReports)
+		saveReport(run, report)
+		return report
+	}
+
+	def void runGeneration(XPlusRun run, String string, String outputdir, Boolean validation) {
 
 		// Load the resource
-		System.out.println(INFO_READING + string)
+		run.info(INFO_READING + string)
 
 		val set = resourceSetProvider.get
 		val resource = set.getResource(URI.createFileURI(string), true)
-        val context = new CmdLineContext
+        val context = run.newContext
 		// Validate the resource
 		if (validation) {
 		    val report = StatusReportHelper.validate(resource)
-		    statusReporting.addReport(report)
+		    run.reporting.addReport(report)
 		    if (report.error) {
 		        // stop when error else continue
 		        return
 		    }
 		}
 		// Configure and start the generator
-		fileAccess.outputPath = outputdir
-		setXPlusGen(fileAccess, outputdir)
+		run.fileAccess.outputPath = outputdir
+		setXPlusGen(run.fileAccess, outputdir)
 		
 		try {
-            generator.generate(resource, fileAccess, context)
+            generator.generate(resource, run.fileAccess, context)
         } catch (Exception e) {
             //create a status report
             val report = StatusReportHelper.fromException(e, INFO_STOP, null);
-            statusReporting.addReport(report)
+            run.reporting.addReport(report)
             
         }
         return
 	}
 
-	def cleanOutput(CommandLine cmdLine, Path outputdir) {
+	def cleanOutput(XPlusRun run, CommandLine cmdLine, Path outputdir) {
 		if (cmdLine.hasOption(OPT_CLEAN)) {
-			println("Start cleaning output directory.")
-			val xplusgendir = outputdir.parent.resolve(XPlusFileSystemAccess.XPLUS_OUTPUT_CONF.outputDirectory).normalize
+			run.info("Start cleaning output directory.")
+			val xplusgendir = Paths.get(XPlusFileSystemAccess.xplusGenDirectory(outputdir.toString))
 			//clean src-gen
 			if(new File(outputdir.toString).exists){
 				Files.walk(outputdir)
@@ -535,60 +592,53 @@ class XPlusMain {
 				.sorted(Comparator.reverseOrder())
 				.forEach[Files::delete(it)]
 			}
-			println("Clean finished.")
+			run.info("Clean finished.")
 		}
 	}
 
 	def setXPlusGen(JavaIoFileSystemAccess fileAccess, String outputdir) {
-		val xplusConf = XPlusFileSystemAccess.XPLUS_OUTPUT_CONF
-		xplusConf.outputDirectory = Paths.get(outputdir).parent.toString + xplusConf.outputDirectory
-		fileAccess.outputConfigurations.put(XPlusFileSystemAccess.XPLUS_OUTPUT_ID, xplusConf)
+		// A new configuration for this file access only, nothing is shared between runs.
+		fileAccess.outputConfigurations.put(XPlusFileSystemAccess.XPLUS_OUTPUT_ID,
+			XPlusFileSystemAccess.createXPlusOutputConf(outputdir))
 	}
 	
-	def getXPlusGen() {
-		val xplusGen = fileAccess.outputConfigurations.get(XPlusFileSystemAccess.XPLUS_OUTPUT_ID)		
+	def getXPlusGen(XPlusRun run) {
+		val xplusGen = run.fileAccess.outputConfigurations.get(XPlusFileSystemAccess.XPLUS_OUTPUT_ID)		
 		xplusGen.outputDirectory
 	}
 
-	def getJarDir() {		
-		Paths.get("").toAbsolutePath()
+	def getJarDir(XPlusRun run) {		
 		val dir = Paths.get("").toAbsolutePath().toFile
-		println("Current directory: " + dir.toPath.toString)
+		run.info("Current directory: " + dir.toPath.toString)
 		return dir		
 	}
 	
-    private def void abort(String message) {
-        abort(message, null)
+    private def void abort(XPlusRun run, String message) {
+        abort(run, message, null)
     }
 
-    private def void abort(String message,  Options options) {
-        exit(StatusReportHelper.errorReport(message,getReports()), options)
+    private def void abort(XPlusRun run, String message,  Options options) {
+        exit(run, StatusReportHelper.errorReport(message, run.reports), options)
     }
 
-    private def void exit(StatusReport statusReport, Options options) {
+    /** CLI only: terminates the JVM. */
+    private def void exit(XPlusRun run, StatusReport statusReport, Options options) {
         //be backwards compatible
-        System.err.println(statusReport.getMessage())
-        saveReport(statusReport)
+        run.error(statusReport.getMessage())
+        saveReport(run, statusReport)
         if(options !== null) {
-            showInfo(description, options)
+            showInfo(run, description, options)
         }
-        System.out.println(String.format("Exiting with status %s(%d)", statusReport.severityLevel.name, statusReport.getSeverityLevel().value))
-        System.err.println(String.format("Exiting with status %s(%d)", statusReport.severityLevel.name, statusReport.getSeverityLevel().value))
+        run.info(String.format("Exiting with status %s(%d)", statusReport.severityLevel.name, statusReport.getSeverityLevel().value))
+        run.error(String.format("Exiting with status %s(%d)", statusReport.severityLevel.name, statusReport.getSeverityLevel().value))
         System.exit(statusReport.severityLevel.isError ? statusReport.severityLevel.value : 0 )
     }
     
-    private def void saveReport(StatusReport report) {
+    private def void saveReport(XPlusRun run, StatusReport report) {
         //store the report with name `StatusReport.json` in the root of file_access
         val resource = "report/StatusReport.json"
         val charSequence = StatusReportHelper.toJson(report)
         
-        fileAccess.generateFile(resource, charSequence);
-    }
-
-    private def List<StatusReport> getReports(){
-        if( statusReporting instanceof StatusReportCollector) {
-            return statusReporting.reports
-        }
-        throw new IllegalArgumentException("Excepting an instance of StatusReportCollector")
+        run.fileAccess.generateFile(resource, charSequence);
     }
 }

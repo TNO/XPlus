@@ -22,7 +22,8 @@ import nl.esi.xtext.types.types.TypeDecl
 
 class BasicTypes {
     static val String JAR_PATH = "nl/esi/xtext/types/types.types";
-    static val XtextResourceSet DEFAULT_RESOURCE_SET = new XtextResourceSet
+    // Fallback when there is no anchor: one resource set per thread, since XtextResourceSet is not thread safe.
+    static val ThreadLocal<XtextResourceSet> DEFAULT_RESOURCE_SET = ThreadLocal.withInitial([new XtextResourceSet])
 
     public static val URI TYPES_URI = Platform.running ? URI.createPlatformPluginURI(BasicTypes.package.name + '/' +
         BasicTypes.JAR_PATH, true) : URI.createURI(
@@ -39,7 +40,7 @@ class BasicTypes {
             EObject: anchor.eResource?.resourceSet
         }
         if (resourceSet === null) {
-            resourceSet = DEFAULT_RESOURCE_SET
+            resourceSet = DEFAULT_RESOURCE_SET.get
         }
         val basicTypesResource = resourceSet.getResource(TYPES_URI, true)
         return basicTypesResource.allContents.filter(SimpleTypeDecl)

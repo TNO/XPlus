@@ -9,6 +9,7 @@
  */
 package nl.esi.xtext.types.generator
 
+import java.nio.file.Paths
 import java.util.HashMap
 import org.eclipse.emf.common.util.URI
 import org.eclipse.xtext.generator.AbstractFileSystemAccess
@@ -27,9 +28,29 @@ class XPlusFileSystemAccess implements IFileSystemAccess {
 	
 	final public static String XPLUS_OUTPUT_ID = "outputXPlusGen"
 	final public static String XPLUS_OUTPUT_FOLDER = "./xplus-gen"
-	public static val OutputConfiguration XPLUS_OUTPUT_CONF = {
+
+	/**
+	 * Determines the xplus-gen directory that belongs to the given (src-gen) output directory,
+	 * i.e. a sibling folder 'xplus-gen' of the output directory.
+	 */
+	static def String xplusGenDirectory(String outputdir) {
+		if (outputdir === null) {
+			return XPLUS_OUTPUT_FOLDER
+		}
+		val parent = Paths.get(outputdir).parent
+		if (parent === null) {
+			return XPLUS_OUTPUT_FOLDER
+		}
+		return parent.resolve(XPLUS_OUTPUT_FOLDER).normalize.toString
+	}
+
+	/**
+	 * Creates a new (unshared) xplus-gen output configuration for the given output directory.
+	 * Every run must create and register its own instance.
+	 */
+	static def OutputConfiguration createXPlusOutputConf(String outputdir) {
 		val config = new OutputConfiguration(XPLUS_OUTPUT_ID)
-		config.outputDirectory = XPLUS_OUTPUT_FOLDER
+		config.outputDirectory = xplusGenDirectory(outputdir)
 		config.description = XPLUS_OUTPUT_FOLDER
 		config.createOutputDirectory = true
 		config.canClearOutputDirectory = true
@@ -104,7 +125,8 @@ class XPlusFileSystemAccess implements IFileSystemAccess {
 			val configurations = fileSystemAccess.outputConfigurations
 			if (!configurations.containsKey(XPLUS_OUTPUT_ID)) {
 				val newConfigurations = new HashMap(configurations)
-				newConfigurations.put(XPLUS_OUTPUT_ID, XPLUS_OUTPUT_CONF)
+				val defaultConf = configurations.get(DEFAULT_OUTPUT)
+				newConfigurations.put(XPLUS_OUTPUT_ID, createXPlusOutputConf(defaultConf?.outputDirectory))
 				fileSystemAccess.outputConfigurations = newConfigurations
 			}
 		} else {
