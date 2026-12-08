@@ -172,31 +172,31 @@ class XPlusMain {
 
 		val options = createOptions
 		if (args.empty) {
-			abort(run, ERR_LOCATION_MISSING, options)
+			run.abort(ERR_LOCATION_MISSING, options)
 			return
 		}
 
 		val parser = new DefaultParser;
 		val cmdLine = parser.parse(options, args);
 		if (cmdLine.hasOption(OPT_HELP)) {
-			showInfo(run, description, options)
+			run.showInfo(description, options)
 		} else {
 			if (cmdLine.hasOption(OPT_STEPSFILES)){
-				stepsParserOPT(run, cmdLine, options)
+				run.stepsParserOPT(cmdLine, options)
 			}
 			
 			if (cmdLine.hasOption(OPT_TESTSPECIFICATION)){
-				testSpecificationOPT(run, cmdLine, options)
+				run.testSpecificationOPT(cmdLine, options)
 			}
 			
 			if (cmdLine.hasOption(OPT_ORIGINALFEATURES)
 				&& cmdLine.hasOption(OPT_UPDATEDFEATURES)
 			){
-				specDiffOPT(run, cmdLine, options)
+				run.specDiffOPT(cmdLine, options)
 			}
 			
 			if (cmdLine.hasOption(OPT_LOCATION)){
-				monitoringOPT(run, cmdLine, options)
+				run.monitoringOPT(cmdLine, options)
 			}
 		}
 	}
@@ -208,10 +208,10 @@ class XPlusMain {
 		val outputdir = getOutputdir(cmdLine, tspecPath, OPT_TESTSPECIFICATIONOUTPUT)
 		
 		run.info(INFO_OUTPUT + outputdir)
-		cleanOutput(run, cmdLine, outputdir)
+		run.cleanOutput(cmdLine, outputdir)
 		
 		if (tspecPath === null) {
-			abort(run, ERR_LOCATION_MISSING, options)
+			run.abort(ERR_LOCATION_MISSING, options)
 			return
 		}
 
@@ -246,19 +246,19 @@ class XPlusMain {
 		val outputdir = getOutputdir(cmdLine, oriFeaturePath, OPT_SPECDIFFOUTPUT) 
 		
 		run.info(INFO_OUTPUT + outputdir)
-		cleanOutput(run, cmdLine, outputdir)
+		run.cleanOutput(cmdLine, outputdir)
 		if (oriFeaturePath === null
 			|| updFeaturePath === null
 		){
-			abort(run, ERR_LOCATION_MISSING, options)
+			run.abort(ERR_LOCATION_MISSING, options)
 			return
 		}
 		if (!Files.exists(oriFeaturePath, LinkOption.NOFOLLOW_LINKS)) {
-			abort(run, ERR_LOCATION_WRONG + oriFeaturePath.toString)
+			run.abort(ERR_LOCATION_WRONG + oriFeaturePath.toString)
 			return
 		}
 		if (!Files.exists(updFeaturePath, LinkOption.NOFOLLOW_LINKS)) {
-			abort(run, ERR_LOCATION_WRONG + updFeaturePath.toString)
+			run.abort(ERR_LOCATION_WRONG + updFeaturePath.toString)
 			return
 		}
 
@@ -267,28 +267,28 @@ class XPlusMain {
         if (cmdLine.hasOption(OPT_IOVERLAP)) ignoreOverlap = true
         if (cmdLine.hasOption(OPT_ICONTEXT)) ignoreContext = true
 
-		runSpecDiff(run, oriFeaturePath, updFeaturePath, oritcPath, updtcPath, oriscPath, updscPath, Integer.parseInt(sensitivity), outputdir.toString, ignoreOverlap, ignoreContext)
+		run.runSpecDiff(oriFeaturePath, updFeaturePath, oritcPath, updtcPath, oriscPath, updscPath, Integer.parseInt(sensitivity), outputdir.toString, ignoreOverlap, ignoreContext)
 		run.info(INFO_GENERATION_FINISHED)
 	}
 	
 	def stepsParserOPT(XPlusRun run, CommandLine cmdLine, Options options) {
 		val stepPath = getLocation(cmdLine, OPT_STEPSFILES)
 		if (stepPath === null) {
-			abort(run, ERR_LOCATION_MISSING, options)
+			run.abort(ERR_LOCATION_MISSING, options)
 			return
 		}
 		if (!Files.exists(stepPath, LinkOption.NOFOLLOW_LINKS)) {
-			abort(run, ERR_LOCATION_WRONG + stepPath.toString)
+			run.abort(ERR_LOCATION_WRONG + stepPath.toString)
 			return
 		}
 		val context = cmdLine.getOptionValue(OPT_CONTEXT)
 		if (context === null) {
-			abort(run, ERR_CONTEXT_MISSING)
+			run.abort(ERR_CONTEXT_MISSING)
 			return
 		}
 		val outputdir = Paths.get(cmdLine.getOptionValue(OPT_TESTCONFIGOUTPUT))
 		run.info(INFO_OUTPUT + outputdir)
-		cleanOutput(run, cmdLine, outputdir)
+		run.cleanOutput(cmdLine, outputdir)
 		
 		if (Files.isDirectory(stepPath, LinkOption.NOFOLLOW_LINKS)) {
 			run.info(MessageFormat.format(INFO_SEARCHING, "StepDefinition", ".cs", stepPath.toString))
@@ -298,7 +298,7 @@ class XPlusMain {
 				run.info(INFO_EMPTY_LOCATION + stepPath.toString)
 			}
 		}
-		runParser(run, stepPath, context, outputdir.toString)
+		run.runParser(stepPath, context, outputdir.toString)
 		run.info("Output to: " + outputdir.toString)
 		run.info(INFO_GENERATION_FINISHED)
 	}
@@ -306,27 +306,27 @@ class XPlusMain {
 	def monitoringOPT(XPlusRun run, CommandLine cmdLine, Options options) {
 		val locationPath = getLocation(cmdLine, OPT_LOCATION)
 		if (locationPath === null) {
-			abort(run, ERR_LOCATION_MISSING, options)
+			run.abort(ERR_LOCATION_MISSING, options)
 			return
 		}
 		if (!Files.exists(locationPath, LinkOption.NOFOLLOW_LINKS)) {
-			abort(run, ERR_LOCATION_WRONG + locationPath.toString)
+			run.abort(ERR_LOCATION_WRONG + locationPath.toString)
 			return
 		}
 
 		val validation = cmdLine.getOptionValue(OPT_VALIDATION) === null
 		val outputdir = getOutputdir(cmdLine, locationPath, OPT_OUTPUT)
 		run.info(INFO_OUTPUT + outputdir)
-		cleanOutput(run, cmdLine, outputdir)
+		run.cleanOutput(cmdLine, outputdir)
 		
 		if (Files.isDirectory(locationPath, LinkOption.NOFOLLOW_LINKS)) {
 			run.info(MessageFormat.format(INFO_SEARCHING, language, ext, locationPath.toString))
 			val dir = new File(locationPath.toString)
 			val prjFiles = dir.listFiles(createFileFilter(ext));
 			for (file : prjFiles) {
-				runGeneration(run, file.absolutePath, outputdir.toString, validation)
+				run.runGeneration(file.absolutePath, outputdir.toString, validation)
 				if( run.reports.exists[getSeverityLevel == Severity.ERROR]) {
-                    exit(run, StatusReportHelper.errorReport(INFO_STOP, run.reports), null)    
+                    run.exit(StatusReportHelper.errorReport(INFO_STOP, run.reports), null)    
 				}
 			}
 			if (prjFiles.empty) {
@@ -334,15 +334,15 @@ class XPlusMain {
 			}
 
 		} else {
-			runGeneration(run, locationPath.toString, outputdir.toString, validation)
+			run.runGeneration(locationPath.toString, outputdir.toString, validation)
             if( run.reports.exists[severity == Severity.ERROR]) {
-                exit(run, StatusReportHelper.errorReport(INFO_STOP, run.reports), null)    
+                run.exit(StatusReportHelper.errorReport(INFO_STOP, run.reports), null)    
             }
 		}
 		run.info(INFO_GENERATION_FINISHED)
 		run.info("")
 		run.info(INFO_XPLUS_FINISHED)
-		exit(run, StatusReportHelper.infoReport(INFO_GENERATION_FINISHED, run.reports), null)	
+		run.exit(StatusReportHelper.infoReport(INFO_GENERATION_FINISHED, run.reports), null)	
 	}
 
 	def Options createOptions() {
@@ -531,7 +531,7 @@ class XPlusMain {
 		val run = new XPlusRun(new StatusReportCollector, fileAccessProvider.get, out, err)
 		run.fileAccess.outputPath = outputdir
 		try {
-			runGeneration(run, projectFile, outputdir, validation)
+			run.runGeneration(projectFile, outputdir, validation)
 		} catch (Exception e) {
 			run.reporting.addReport(e)
 		}
@@ -540,7 +540,7 @@ class XPlusMain {
 				StatusReportHelper.errorReport(INFO_STOP, runReports)
 			else
 				StatusReportHelper.infoReport(INFO_GENERATION_FINISHED, runReports)
-		saveReport(run, report)
+		run.saveReport(report)
 		return report
 	}
 
@@ -614,20 +614,20 @@ class XPlusMain {
 	}
 	
     private def void abort(XPlusRun run, String message) {
-        abort(run, message, null)
+        run.abort(message, null)
     }
 
     private def void abort(XPlusRun run, String message,  Options options) {
-        exit(run, StatusReportHelper.errorReport(message, run.reports), options)
+        run.exit(StatusReportHelper.errorReport(message, run.reports), options)
     }
 
     /** CLI only: terminates the JVM. */
     private def void exit(XPlusRun run, StatusReport statusReport, Options options) {
         //be backwards compatible
         run.error(statusReport.getMessage())
-        saveReport(run, statusReport)
+        run.saveReport(statusReport)
         if(options !== null) {
-            showInfo(run, description, options)
+            run.showInfo(description, options)
         }
         run.info(String.format("Exiting with status %s(%d)", statusReport.severityLevel.name, statusReport.getSeverityLevel().value))
         run.error(String.format("Exiting with status %s(%d)", statusReport.severityLevel.name, statusReport.getSeverityLevel().value))
