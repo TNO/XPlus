@@ -254,7 +254,10 @@ class ExpressionFormatter extends TypesFormatter {
 
         expressionVector.elements.forEach[format]
 
-        rFinder.keyword(expressionTypeAnnotatedAccess.commaKeyword_1_0_3_1_0).prepend(noSpace).append(oneSpace)
+        // 'vec' keyword (only present without type annotation) followed by one space
+        rFinder.keyword('vec')?.append(oneSpace)
+        // All commas of both the annotated and the 'vec' form
+        rFinder.keywords(',').forEach[prepend(noSpace).append(oneSpace)]
         if (!expressionVector.elements.isEmpty) {
             expressionVector.elements.last.prepend(oneSpace)
         }
@@ -270,7 +273,10 @@ class ExpressionFormatter extends TypesFormatter {
 
         expressionMap.pairs.forEach[format]
 
-        rFinder.keyword(expressionTypeAnnotatedAccess.commaKeyword_1_1_3_1_0).prepend(noSpace).append(oneSpace)
+        // 'map' keyword (only present without type annotation) followed by one space
+        rFinder.keyword('map')?.append(oneSpace)
+        // All commas of both the annotated and the 'map' form
+        rFinder.keywords(',').forEach[prepend(noSpace).append(oneSpace)]
         if (!expressionMap.pairs.isEmpty) {
             expressionMap.pairs.last.prepend(oneSpace)
         }

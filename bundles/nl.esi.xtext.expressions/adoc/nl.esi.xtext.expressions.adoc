@@ -175,7 +175,7 @@ Person p = rec {name = "Alice", age = 30}      // Person inferred from the varia
 Person[] ps = vec [rec {name = "Bob", age = 5}] // Person inferred from the vector's expected element type
 ....
 
-Top-down inference applies to a variable initializer, a record field's or declared type's default value, a field's value inside a record literal, a key/value inside a map literal and an element inside a vector literal whose own type is known, and (except for `rec`) a non-generic function call argument.
+Top-down inference applies to a variable initializer, a record field's or declared type's default value, a field's value inside a record literal, a key/value inside a map literal and an element inside a vector literal whose own type is known, also `m[key -> value]` map writes, and bracketed/conditional/null-coalescing operands that themselves have an expected type. A function call argument does not provide an expected type while the call is being resolved (the callee depends on the argument types): an empty `vec []`/`map {}` argument matches any vector/map parameter and is checked against the resolved parameter type afterwards, and `rec` is not allowed there (use `TypeName{...}`).
 
 An explicit annotation is still required for an empty literal that occurs where no top-down type is known (e.g. a plain operand of a binary/comparison expression), and can always be used to widen the inferred type:
 

@@ -46,6 +46,7 @@ import nl.esi.xtext.expressions.expression.ExpressionSimpleTypeDecl
 import nl.esi.xtext.expressions.expression.ExpressionSubtraction
 import nl.esi.xtext.expressions.expression.ExpressionVector
 import nl.esi.xtext.expressions.expression.FunctionDecl
+import nl.esi.xtext.expressions.expression.NamedArgument
 import nl.esi.xtext.expressions.expression.ParameterizedDecl
 import nl.esi.xtext.expressions.expression.ParameterizedRef
 import nl.esi.xtext.expressions.expression.VariableDecl
@@ -261,18 +262,28 @@ class ExpressionValidator extends AbstractExpressionValidator {
 				val recordType = e.recordTypeOf
 				if (recordType === null) {
 					if (e.type === null) {
-						error("Cannot infer the record type of 'rec'; use it where a record type is expected (e.g. a variable, record field or vector/map element of a record type), or specify the type explicitly", e, ExpressionPackage.Literals.EXPRESSION_RECORD__FIELDS)
+						val container = e.eContainer
+						val expected = e.expectedTypeOfAfterLinking
+						val message = if (container instanceof ParameterizedRef || container instanceof NamedArgument)
+							"Cannot infer the record type: 'rec' is not allowed as a function argument; specify the record type explicitly, e.g. Type{...}"
+						else if (expected !== null)
+							'''Cannot infer the record type: the expected type '«expected.typeName»' is not a record type'''
+						else
+							"Cannot infer the record type of 'rec'; use it where a record type is expected (e.g. a variable, record field or vector/map element of a record type), or specify the type explicitly"
+						error(message, e, ExpressionPackage.Literals.EXPRESSION_RECORD__FIELDS)
 					}
 					return
 				}
-				for(f : e.fields){
-				    var counter = e.fields.stream.filter(r| r.recordField.name == f.recordField.name).count
+				val allFields = getAllFields(recordType)
+				// Unresolved fields are reported by the linker; skip them here.
+				val resolvedFields = e.fields.filter[recordField !== null && !recordField.eIsProxy && recordField.name !== null].toList
+				for(f : resolvedFields){
+				    val counter = resolvedFields.filter[r| r.recordField.name == f.recordField.name].size
 				    if (counter > 1) {
 				        error('Duplicated field name', e, ExpressionPackage.Literals.EXPRESSION_RECORD__FIELDS, e.fields.indexOf(f))
 				    }
-				    for(var i=0; i<getAllFields(recordType).size;i++) {
-				        var field = getAllFields(recordType).get(i)
-				        if (f.recordField.name.equals(field.name)){
+				    for(field : allFields) {
+				        if (f.recordField.name == field.name){
 				            //type checking
 				            val expType = f.exp?.typeOf
 				            if (expType !== null && !expType.subTypeOf(field.type.typeObject)){
@@ -323,16 +334,32 @@ class ExpressionValidator extends AbstractExpressionValidator {
 							error("Type of expression does not conform to map value type", p, ExpressionPackage.Literals.PAIR__VALUE)
 						}
 					}
-				} else if(e.pairs.empty) {
-					// Nothing to infer the key/value types from the (absent) pairs; #typeOf may still have
-					// resolved the type top-down from #expectedTypeOf (e.g. 'map<int,int> x = {}'), in which
-					// case there is nothing to report.
-					if (e.typeOf === null) {
-						error("Cannot infer the type of an empty map literal; add an explicit type annotation, e.g. <map<int,int>>{}", e, ExpressionPackage.Literals.EXPRESSION_MAP__PAIRS)
+				} else {
+					// No annotation: the type is inferred bottom-up from the pairs or - for an empty literal -
+					// top-down from the expected type. Function-call arguments are only resolvable after linking.
+					val expected = e.expectedTypeOfAfterLinking
+					if (expected !== null && expected.mapType) {
+						for(p : e.pairs){
+							val pairKeyType = p.key.typeOf
+							val pairValueType = p.value.typeOf
+							if(pairKeyType !== null && !pairKeyType.identical(expected.keyType)){
+								error("Type of expression does not conform to map key type", p, ExpressionPackage.Literals.PAIR__KEY)
+							}
+							if(pairValueType !== null && !pairValueType.subTypeOf(expected.valueType)){
+								error("Type of expression does not conform to map value type", p, ExpressionPackage.Literals.PAIR__VALUE)
+							}
+						}
+					} else if(e.typeOf === null) {
+						if (expected !== null) {
+							error('''Cannot use a map literal here: the expected type '«expected.typeName»' is not a map type''', e, ExpressionPackage.Literals.EXPRESSION_MAP__PAIRS)
+						} else if (e.pairs.empty) {
+							error("Cannot infer the type of an empty map literal; add an explicit type annotation, e.g. <map<int,int>>{}", e, ExpressionPackage.Literals.EXPRESSION_MAP__PAIRS)
+						} else if (e.pairs.forall[key.typeOf !== null && value.typeOf !== null]) {
+							// The pairs' keys (resp. values) do not share a common type, so nothing could be inferred.
+							// (If a pair is untyped, that pair reports its own error.)
+							error("Cannot infer a common type for the map literal's keys/values; add an explicit type annotation", e, ExpressionPackage.Literals.EXPRESSION_MAP__PAIRS)
+						}
 					}
-				} else if(e.typeOf === null) {
-					// The pairs' keys (resp. values) do not share a common type, so nothing could be inferred.
-					error("Cannot infer a common type for the map literal's keys/values; add an explicit type annotation", e, ExpressionPackage.Literals.EXPRESSION_MAP__PAIRS)
 				}
 			}
 			ExpressionVector : {
@@ -354,16 +381,34 @@ class ExpressionValidator extends AbstractExpressionValidator {
 						if(t !== null && !t.subTypeOf(expectedType))
 							error("The element does not conform to the base type", ExpressionPackage.Literals.EXPRESSION_VECTOR__ELEMENTS, e.elements.indexOf(el))
 					}
-				} else if(e.elements.empty) {
-					// Nothing to infer the element type from the (absent) elements; #typeOf may still have
-					// resolved the type top-down from #expectedTypeOf (e.g. 'int[] x = []'), in which case
-					// there is nothing to report.
-					if (e.typeOf === null) {
-						error("Cannot infer the type of an empty vector literal; add an explicit type annotation, e.g. <int[]>[]", e, ExpressionPackage.Literals.EXPRESSION_VECTOR__ELEMENTS)
+				} else {
+					// No annotation: the type is inferred bottom-up from the elements or - for an empty literal -
+					// top-down from the expected type. Function-call arguments are only resolvable after linking.
+					val expected = e.expectedTypeOfAfterLinking
+					if (expected !== null && expected.vectorType) {
+						// Check against the expected type element by element, as for an annotated literal.
+						val s = getFirstDimension(expected)
+						if(s > 0 && (e.elements.size != s)){
+							error("Expected size of the vector is " + s, ExpressionPackage.Literals.EXPRESSION_VECTOR__ELEMENTS)
+							return
+						}
+						val expectedElementType = getBaseTypeToCheck(expected)
+						for(el : e.elements){
+							val t = el.typeOf
+							if(t !== null && !t.subTypeOf(expectedElementType))
+								error("The element does not conform to the base type", ExpressionPackage.Literals.EXPRESSION_VECTOR__ELEMENTS, e.elements.indexOf(el))
+						}
+					} else if(e.typeOf === null) {
+						if (expected !== null) {
+							error('''Cannot use a vector literal here: the expected type '«expected.typeName»' is not a vector type''', e, ExpressionPackage.Literals.EXPRESSION_VECTOR__ELEMENTS)
+						} else if (e.elements.empty) {
+							error("Cannot infer the type of an empty vector literal; add an explicit type annotation, e.g. <int[]>[]", e, ExpressionPackage.Literals.EXPRESSION_VECTOR__ELEMENTS)
+						} else if (e.elements.forall[typeOf !== null]) {
+							// The elements do not share a common type, so nothing could be inferred.
+							// (If an element is untyped, that element reports its own error.)
+							error("Cannot infer a common element type for the vector literal; add an explicit type annotation", e, ExpressionPackage.Literals.EXPRESSION_VECTOR__ELEMENTS)
+						}
 					}
-				} else if(e.typeOf === null) {
-					// The elements do not share a common type, so nothing could be inferred.
-					error("Cannot infer a common element type for the vector literal; add an explicit type annotation", e, ExpressionPackage.Literals.EXPRESSION_VECTOR__ELEMENTS)
 				}
 			}
             ExpressionFunctionCall: {

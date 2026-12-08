@@ -276,7 +276,7 @@ class ExpressionValidationTest {
          }
         Config out = Config {
            listOfListOfStrings = null,
-           listOfStrings = get(config.listOfListOfStrings, 0), // expected returned value: ['0a', '0b', '0c']
+           listOfStrings = get(config.listOfListOfStrings, 0), // expected returned value: vec ['0a', '0b', '0c']
            aString = get(get(config.listOfListOfStrings, 0), 0)
          }
          
@@ -450,11 +450,10 @@ class ExpressionValidationTest {
 
     @Test
     def void testEmptyVectorWithoutAnnotationIsRejected() {
-        // Wrapped in parentheses (ExpressionBracket) so there is no top-down expected type to fall back on
-        // (ExpressionsUtilities#expectedTypeOf does not resolve one through a bracket) - i.e. a position
-        // where the empty literal truly cannot be typed at all, unlike a plain VariableDecl initializer.
+        // A comparison operand has no top-down expected type (a bracket would propagate its container's),
+        // i.e. a position where the empty literal truly cannot be typed at all.
         validateExpectingError('''
-            int[] v = (vec [])
+            bool b = vec [] == *
         ''', "Cannot infer the type of an empty vector literal")
     }
 
@@ -462,22 +461,30 @@ class ExpressionValidationTest {
     def void testEmptyMapWithoutAnnotationIsRejected() {
         // See #testEmptyVectorWithoutAnnotationIsRejected.
         validateExpectingError('''
-            map<int, string> m = (map {})
+            bool b = map {} == *
         ''', "Cannot infer the type of an empty map literal")
     }
 
     @Test
     def void testVectorWithoutCommonElementTypeIsRejected() {
         // int and string share no common type, so nothing can be inferred without an explicit annotation.
+        // (Compared against '*' so that no expected type exists; with one, elements are checked against it.)
+        validateExpectingError('''
+            bool b = vec [1, "a"] == *
+        ''', "Cannot infer a common element type for the vector literal")
+    }
+
+    @Test
+    def void testVectorElementMismatchWithExpectedTypeIsRejected() {
         validateExpectingError('''
             int[] v = vec [1, "a"]
-        ''', "Cannot infer a common element type for the vector literal")
+        ''', "The element does not conform to the base type")
     }
 
     @Test
     def void testMapWithoutCommonValueTypeIsRejected() {
         validateExpectingError('''
-            map<int, string> m = map {1 -> "a", 2 -> 2}
+            bool b = map {1 -> "a", 2 -> 2} == *
         ''', "Cannot infer a common type for the map literal's keys/values")
     }
 
@@ -576,12 +583,13 @@ class ExpressionValidationTest {
 
     @Test
     def void testRecWithoutExpectedTypeIsRejected() {
-        // Inside brackets there is no top-down expected type, so the record type cannot be determined.
+        // A bracket propagates the expected type of its container, so use a position without one:
+        // an operand of a comparison, where the record type cannot be determined.
         validateExpectingError('''
             record Person {
                 string name
             }
-            Person p = (rec { name = "A" })
+            bool b = rec { name = "A" } == *
         ''', "Cannot infer the record type")
     }
 
@@ -598,6 +606,123 @@ class ExpressionValidationTest {
         ''', "Cannot infer the record type")
     }
 
+    @Test
+    def void testRecWithInheritedField() {
+        validate('''
+            record A {
+                string a
+            }
+            record B extends A {
+                string b
+            }
+            B x = rec { a = "a", b = "b" }
+        ''')
+    }
+
+    @Test
+    def void testRecDuplicateFieldIsRejected() {
+        validateExpectingError('''
+            record Person {
+                string name
+            }
+            Person p = rec { name = "A", name = "B" }
+        ''', "Duplicated field name")
+    }
+
+    @Test
+    def void testRecUnknownFieldsOnlyReportLinkingErrors() {
+        // Unresolved fields must neither cause an exception nor a false 'Duplicated field name'.
+        validateExpectingOnlyLinkingErrors('''
+            record Person {
+                string name
+            }
+            Person p = rec { foo = "A" }
+        ''')
+        validateExpectingOnlyLinkingErrors('''
+            record Person {
+                string name
+            }
+            Person p = rec { foo = "A", bar = "B" }
+        ''')
+    }
+
+    @Test
+    def void testRecInMapWriteAccess() {
+        validate('''
+            record Person {
+                string name
+            }
+            map<int, Person> m = map {1 -> rec { name = "A" }}
+            map<int, Person> m2 = m[2 -> rec { name = "B" }]
+        ''')
+    }
+
+    @Test
+    def void testRecWithNonRecordExpectedTypeIsRejected() {
+        validateExpectingError('''
+            int x = rec {}
+        ''', "is not a record type")
+    }
+
+    @Test
+    def void testEmptyVecAndMapInRecordFieldValue() {
+        validate('''
+            record R {
+                int[] a
+                map<int, string> b
+            }
+            R r = R { a = vec [], b = map {} }
+        ''')
+    }
+
+    @Test
+    def void testEmptyVecAndMapAsMapValueAndVectorElement() {
+        validate('''
+            map<int, int[]> m = map {1 -> vec []}
+            int[][] v = <int[][]>[vec []]
+        ''')
+    }
+
+    @Test
+    def void testEmptyVecAndMapAsFunctionArgument() {
+        // Must not cause a cyclic link resolution (the callee depends on the argument types).
+        validate('''
+            function int sum(int[] v)
+            function int count(map<int, string> m)
+            int a = sum(vec [])
+            int b = sum(v = vec [])
+            int c = count(map {})
+        ''')
+    }
+
+    @Test
+    def void testNestedEmptyVecAndMapAsFunctionArgument() {
+        validate('''
+            function int sum(int[][] v)
+            function int count(map<int, int[]> m)
+            int a = sum(vec [vec []])
+            int b = count(map {1 -> vec []})
+        ''')
+    }
+
+    @Test
+    def void testEmptyVecWithNonVectorExpectedTypeIsRejected() {
+        validateExpectingError('''
+            int x = vec []
+        ''', "is not a vector type")
+        validateExpectingError('''
+            map<int, int> m = vec []
+        ''', "is not a vector type")
+    }
+
+    @Test
+    def void testEmptyMapWithNonMapExpectedTypeIsRejected() {
+        validateExpectingError('''
+            string s = map {}
+        ''', "is not a map type")
+    }
+
+
     private def validate(String text) {
         val result = parseHelper.parse(text)
 
@@ -610,6 +735,25 @@ class ExpressionValidationTest {
         // test serialization
         EcoreUtil3.serialize(result)
 
+    }
+
+    /**
+     * Parses {@code text} and asserts that it has (linking) errors, and that validating it neither throws
+     * an unexpected exception nor reports a false 'Duplicated field name' for the unresolved fields.
+     */
+    private def void validateExpectingOnlyLinkingErrors(String text) {
+        val result = parseHelper.parse(text)
+
+        Assertions.assertNotNull(result)
+        var hasErrors = !result.eResource.errors.isEmpty
+        try {
+            EcoreUtil3.validate(result)
+        } catch (EcoreUtil3.ValidationException e) {
+            hasErrors = true
+            Assertions.assertFalse(e.message.contains("Duplicated field name"),
+                '''Unexpected duplicate field error: «e.message»''')
+        }
+        Assertions.assertTrue(hasErrors, "Expected linking or validation errors")
     }
 
     /**

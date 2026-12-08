@@ -49,6 +49,7 @@ class ExpressionScopeProvider extends AbstractExpressionScopeProvider {
             ExpressionEnumLiteral case reference == ExpressionPackage.Literals.EXPRESSION_ENUM_LITERAL__LITERAL: {
                 return scopeFor(context.type.literals)
             }
+            // Only reached for content assist on a not-yet-built Field (the Field case below handles linking).
             ExpressionRecord case reference == ExpressionPackage.Literals.FIELD__RECORD_FIELD: {
                 return scopeFor(context.recordTypeOf?.allFields ?: #[])
             }
@@ -92,7 +93,7 @@ class ExpressionScopeProvider extends AbstractExpressionScopeProvider {
             }
             ExpressionVector: {
                 val vct = typeOf(context)
-                vct === null ? null : vct.elementType
+                vct === null || !vct.vectorType ? null : vct.elementType
             }
         }
         return type ?: super.getContextType(context, reference)

@@ -59,8 +59,9 @@ class TypeUtilities {
     def static TypeDecl asTypeDecl(TypeObject t) {
         return switch (t) {
         	TypeDecl: t
-            MapTypeConstructor: TypesFactory.eINSTANCE.createMapTypeDecl => [constructor = t]
-            VectorTypeConstructor: TypesFactory.eINSTANCE.createVectorTypeDecl => [constructor = t]
+            // Never steal a constructor that is already contained elsewhere (e.g. in a declared type): copy it
+            MapTypeConstructor: TypesFactory.eINSTANCE.createMapTypeDecl => [constructor = if (t.eContainer !== null) EcoreUtil.copy(t) else t]
+            VectorTypeConstructor: TypesFactory.eINSTANCE.createVectorTypeDecl => [constructor = if (t.eContainer !== null) EcoreUtil.copy(t) else t]
             default: throw new IllegalArgumentException('''Unsupported type: «t?.class?.name»''')
         }
     }
@@ -425,9 +426,15 @@ class TypeUtilities {
     def static MapTypeConstructor mapOf(TypeDecl keyType, TypeDecl valueType) {
         val mtc = TypesFactory.eINSTANCE.createMapTypeConstructor
         mtc.type = keyType
-        mtc.valueType = TypesFactory.eINSTANCE.createTypeReference => [
-            type = valueType
-        ]
+        // A vector/map value type is represented by its constructor (as in a declared 'map<int, int[]>'),
+        // not by a reference to a synthetic VectorTypeDecl/MapTypeDecl wrapper, so it compares identical.
+        mtc.valueType = switch (valueType) {
+            VectorTypeDecl case valueType.constructor !== null: EcoreUtil.copy(valueType.constructor)
+            MapTypeDecl case valueType.constructor !== null: EcoreUtil.copy(valueType.constructor)
+            default: TypesFactory.eINSTANCE.createTypeReference => [
+                type = valueType
+            ]
+        }
         return mtc
     }
 

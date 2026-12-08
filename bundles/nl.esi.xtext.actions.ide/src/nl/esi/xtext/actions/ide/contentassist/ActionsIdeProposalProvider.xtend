@@ -52,11 +52,18 @@ class ActionsIdeProposalProvider extends AbstractActionsIdeProposalProvider {
         val feature = assignment.feature
         switch (object: context.currentModel) {
             AssignmentAction case feature == 'exp': {
-                createDefaultValue(object.assignment.type, object.assignment.name, context, acceptor)
+                // The variable's type is the expected type (see ActionsExpectedTypeContributor)
+                val type = object.assignment?.type
+                if (type !== null) {
+                    createDefaultValue(type, object.assignment.name, true, context, acceptor)
+                }
             }
             RecordFieldAssignmentAction case feature == 'exp' && object.fieldAccess instanceof ExpressionRecordAccess: {
                 val recordAccess = object.fieldAccess as ExpressionRecordAccess
-                createDefaultValue(recordAccess.field.type, recordAccess.field.name, context, acceptor)
+                val type = recordAccess.field?.type
+                if (type !== null) {
+                    createDefaultValue(type, recordAccess.field.name, true, context, acceptor)
+                }
             }
         }
     }

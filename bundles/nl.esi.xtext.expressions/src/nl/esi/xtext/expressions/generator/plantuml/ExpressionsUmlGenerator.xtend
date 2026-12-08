@@ -46,6 +46,7 @@ import org.eclipse.xtext.generator.IFileSystemAccess
 import nl.esi.xtext.types.generator.XPlusGenerator
 import nl.esi.xtext.expressions.expression.ExpressionNullCoalescing
 import nl.esi.xtext.expressions.expression.ExpressionConditional
+import static extension nl.esi.xtext.types.utilities.TypeUtilities.*
 
 class ExpressionsUmlGenerator extends XPlusGenerator{	
 	
@@ -147,10 +148,10 @@ class ExpressionsUmlGenerator extends XPlusGenerator{
     '''«generateExpression(expr.record)».«expr.field.name»'''
     
     def dispatch CharSequence generateExpression(ExpressionVector expr)
-    '''[«FOR e : expr.elements SEPARATOR ', '»«generateExpression(e)»«ENDFOR»]'''
+    '''«IF expr.typeAnnotation !== null»<«expr.typeAnnotation.type.typeName»>«ELSE»vec «ENDIF»[«FOR e : expr.elements SEPARATOR ', '»«generateExpression(e)»«ENDFOR»]'''
     
     def dispatch CharSequence generateExpression(ExpressionMap expr)
-    '''{«FOR e : expr.pairs SEPARATOR ', '»«generateExpression(e.key)» -> «generateExpression(e.value)»«ENDFOR»}'''
+    '''«IF expr.typeAnnotation !== null»<«expr.typeAnnotation.type.typeName»>«ELSE»map «ENDIF»{«FOR e : expr.pairs SEPARATOR ', '»«generateExpression(e.key)» -> «generateExpression(e.value)»«ENDFOR»}'''
     
     def dispatch CharSequence generateExpression(ExpressionMapRW expr)
     '''«generateExpression(expr.map)»[«generateExpression(expr.key)»«IF expr.value !== null»->«generateExpression(expr.value)»«ENDIF»]'''

@@ -385,7 +385,7 @@ class ExpressionEvaluatorFunctionTest extends ExpressionEvaluatorTestBase {
              }
             Config out = Config {
                listOfListOfStrings = null,
-               listOfStrings = get(config.listOfListOfStrings, 0), // expected returned value: ['0a', '0b', '0c']
+               listOfStrings = get(config.listOfListOfStrings, 0), // expected returned value: vec ['0a', '0b', '0c']
                aString = get(get(config.listOfListOfStrings, 0), 0)
              }
              string s = out.aString

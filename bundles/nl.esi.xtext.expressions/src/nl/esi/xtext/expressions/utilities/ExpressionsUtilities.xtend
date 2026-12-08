@@ -250,11 +250,17 @@ class ExpressionsUtilities {
             // type for 'int[] x = []'). Note this fallback is deliberately NOT used when elements/pairs
             // are non-empty but share no common type: in that case null must stay null so the "no common
             // type" validation error still fires, rather than silently accepting the expected type.
+            // NOTE: the empty-literal fallback deliberately uses expectedTypeOf(e, false), i.e. WITHOUT the
+            // function-call argument positions: resolving the called function (overload scope) needs the
+            // argument types, so consulting the callee's parameter type here would be a cyclic link
+            // resolution. The validator resolves the call-argument case after linking (see
+            // #expectedTypeOfAfterLinking) and the overload scope treats such an argument as a wildcard.
+            // The expected type is only accepted if it is a vector (resp. map) type.
             ExpressionVector : e.typeAnnotation?.type?.typeObject ?: (
-                if (e.elements.empty) e.expectedTypeOf else e.elements.inferCommonType?.asTypeDecl?.vectorOf
+                if (e.elements.empty) e.expectedTypeOf(false).onlyIf[vectorType] else e.elements.inferCommonType?.asTypeDecl?.vectorOf
             )
             ExpressionMap : e.typeAnnotation?.type?.typeObject ?: (
-                if (e.pairs.empty) e.expectedTypeOf else e.inferMapType
+                if (e.pairs.empty) e.expectedTypeOf(false).onlyIf[mapType] else e.inferMapType
             )
             ExpressionMapRW : {
                 val t = e.map.typeOf
@@ -516,13 +522,70 @@ class ExpressionsUtilities {
     }
 
     /**
+     * Expected type of {@code e} including function-call argument positions. Only safe to call
+     * <em>after</em> linking (e.g. from the validator), never from {@link #typeOf} or a scope provider.
+     */
+    def static TypeObject expectedTypeOfAfterLinking(Expression e) {
+        expectedTypeOf(e, true)
+    }
+
+    /**
+     * Call-safe expected type of {@code e}: like {@link #expectedTypeOfAfterLinking} but function-call argument
+     * positions yield {@code null}. This is exactly what {@link #typeOf} and {@link #recordTypeOf} can rely on
+     * while linking, so it decides whether a type-less {@code rec}/{@code vec []}/{@code map {}} resolves at
+     * a position (used e.g. by content assist to choose between the type-less and the explicit forms).
+     */
+    def static TypeObject expectedTypeOfWithoutCalls(Expression e) {
+        expectedTypeOf(e, false)
+    }
+
+    private def static TypeObject onlyIf(TypeObject t, (TypeObject)=>Boolean predicate) {
+        if (t !== null && predicate.apply(t)) t else null
+    }
+
+    /**
+     * Contributes expected types for expression positions defined by derived languages (e.g. the
+     * right-hand side of an assignment action). Register with {@link #registerExpectedTypeContributor}.
+     */
+    interface ExpectedTypeContributor {
+        /**
+         * @return the type expected of {@code e} given its {@code container}, or {@code null} if this
+         * contributor does not know the position. Must be call-safe and cycle-safe: never call
+         * {@link ExpressionsUtilities#typeOf} on {@code e} or on expressions that depend on it.
+         */
+        def TypeObject expectedType(EObject container, Expression e)
+    }
+
+    static val List<ExpectedTypeContributor> EXPECTED_TYPE_CONTRIBUTORS = new java.util.concurrent.CopyOnWriteArrayList
+
+    def static void registerExpectedTypeContributor(ExpectedTypeContributor contributor) {
+        if (!EXPECTED_TYPE_CONTRIBUTORS.contains(contributor)) EXPECTED_TYPE_CONTRIBUTORS.add(contributor)
+    }
+
+    /**
      * @param allowCalls whether function-call arguments may supply the expected type. Must be {@code false}
-     * when resolving the type of a type-less {@code rec} literal: resolving the called function (overload
-     * scope) needs the argument types, so using the callee's parameter type would be cyclic.
+     * when called while linking/typing (rec and empty vec/map literals): resolving the called function
+     * (overload scope) needs the argument types, so using the callee's parameter type would be cyclic.
      */
     private def static TypeObject expectedTypeOf(Expression e, boolean allowCalls) {
         if (e === null) return null
         return switch (container : e.eContainer) {
+            ExpressionBracket case container.sub === e:
+                container.expectedTypeOf(allowCalls)
+
+            ExpressionConditional case container.middle === e || container.right === e:
+                container.expectedTypeOf(allowCalls)
+
+            ExpressionNullCoalescing case container.right === e:
+                container.expectedTypeOf(allowCalls)
+
+            ExpressionMapRW case container.key === e || container.value === e: {
+                val mapType = container.map.typeOf
+                if (mapType === null || !mapType.mapType) null
+                else if (container.key === e) mapType.keyType
+                else mapType.valueType
+            }
+
             VariableDecl case container.expression === e:
                 container.variable?.type?.typeObject
 
@@ -570,7 +633,14 @@ class ExpressionsUtilities {
                 } else null
             }
 
-            default: null
+            default: {
+                val c = container
+                var TypeObject result = null
+                for (contributor : EXPECTED_TYPE_CONTRIBUTORS) {
+                    if (result === null && c !== null) result = contributor.expectedType(c, e)
+                }
+                result
+            }
         }
     }
 

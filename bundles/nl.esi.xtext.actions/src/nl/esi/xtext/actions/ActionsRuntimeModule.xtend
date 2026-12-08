@@ -12,7 +12,9 @@
  */
 package nl.esi.xtext.actions
 
+import nl.esi.xtext.actions.utilities.ActionsExpectedTypeContributor
 import nl.esi.xtext.common.lang.conversion.BaseValueConverterService
+import nl.esi.xtext.expressions.utilities.ExpressionsUtilities
 import nl.esi.xtext.expressions.conversion.ExpressionConvertersProvider
 import nl.esi.xtext.expressions.conversion.IExpressionConvertersProvider
 import nl.esi.xtext.expressions.functions.ExpressionFunctionLibrariesProvider
@@ -25,6 +27,11 @@ import org.eclipse.xtext.scoping.IGlobalScopeProvider
  * Use this class to register components to be used at runtime / without the Equinox extension registry.
  */
 class ActionsRuntimeModule extends AbstractActionsRuntimeModule {
+
+    new() {
+        // Expected types for the right-hand side of assignments (type-less rec/vec/map literals)
+        ExpressionsUtilities.registerExpectedTypeContributor(new ActionsExpectedTypeContributor)
+    }
 
     override Class<? extends IGlobalScopeProvider> bindIGlobalScopeProvider() {
         return ExpressionsImportUriGlobalScopeProvider
