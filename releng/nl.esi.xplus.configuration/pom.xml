@@ -578,9 +578,6 @@
                             <configuration>
                                 <filesets combine.children="append">
                                     <fileset>
-                                        <directory>${project.basedir}/model/generated/</directory>
-                                    </fileset>
-                                    <fileset>
                                         <directory>${project.basedir}/../${project.artifactId}/src-gen/</directory>
                                         <includes>
                                             <include>**/*</include>
