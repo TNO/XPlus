@@ -13,6 +13,7 @@
 package nl.esi.xtext.expressions.tests
 
 import com.google.inject.Inject
+import nl.esi.xtext.expressions.expression.ExpressionConstantBool
 import nl.esi.xtext.expressions.expression.ExpressionModel
 import org.eclipse.xtext.testing.InjectWith
 import org.eclipse.xtext.testing.extensions.InjectionExtension
@@ -37,6 +38,38 @@ class ExpressionParsingTest {
         val errors = result.eResource.errors
         Assertions.assertTrue(errors.isEmpty, '''Unexpected errors: «errors.join(", ")»''')
     }
+
+    @Test
+    def void loadModelWithCapitalizedBooleanLiterals() {
+        val result = parseHelper.parse('''
+            bool vLower1 = true
+            bool vLower2 = false
+            bool vUpper1 = TRUE
+            bool vUpper2 = FALSE
+            bool vCap1 = True
+            bool vCap2 = False
+        ''')
+        Assertions.assertNotNull(result)
+        val errors = result.eResource.errors
+        Assertions.assertTrue(errors.isEmpty, '''Unexpected errors: «errors.join(", ")»''')
+
+        val expectedValues = #{
+            'vLower1' -> true,
+            'vLower2' -> false,
+            'vUpper1' -> true,
+            'vUpper2' -> false,
+            'vCap1' -> true,
+            'vCap2' -> false
+        }
+        for (entry : expectedValues.entrySet) {
+            val decl = result.variables.findFirst[variable.name == entry.key]
+            Assertions.assertNotNull(decl, '''Variable «entry.key» not found''')
+            Assertions.assertTrue(decl.expression instanceof ExpressionConstantBool,
+                '''Expected «entry.key» to be a boolean constant''')
+            Assertions.assertEquals(entry.value, (decl.expression as ExpressionConstantBool).value,
+                '''Unexpected value for «entry.key»''')
+        }
+    }
     
     @Test
     def void saveModel(){
@@ -50,3 +83,4 @@ class ExpressionParsingTest {
     }
     
 }
+
