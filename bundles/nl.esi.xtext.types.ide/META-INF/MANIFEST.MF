@@ -10,7 +10,7 @@ Require-Bundle: nl.esi.xtext.types;visibility:=reexport,
  org.eclipse.xtext.ide,
  org.eclipse.xtext.xbase.lib,
  org.antlr.runtime;bundle-version="[3.2.0,3.2.1)"
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Export-Package: nl.esi.xtext.types.ide,
  nl.esi.xtext.types.ide.contentassist,
  nl.esi.xtext.types.ide.contentassist.antlr,

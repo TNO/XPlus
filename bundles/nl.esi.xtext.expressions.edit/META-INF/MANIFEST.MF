@@ -8,7 +8,7 @@ Bundle-ClassPath: .
 Bundle-Activator: nl.esi.xtext.expressions.expression.provider.ExpressionEditPlugin$Implementation
 Bundle-Vendor: %providerName
 Bundle-Localization: plugin
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Export-Package: nl.esi.xtext.expressions.expression.provider
 Require-Bundle: org.eclipse.core.runtime,
  nl.esi.xtext.expressions,
