@@ -11,6 +11,8 @@ package nl.esi.xtext.expressions.scoping
 
 import java.util.List
 import nl.esi.xtext.expressions.expression.Expression
+import nl.esi.xtext.expressions.expression.ExpressionMap
+import nl.esi.xtext.expressions.expression.ExpressionVector
 import nl.esi.xtext.expressions.expression.NamedArgument
 import nl.esi.xtext.expressions.expression.ParameterizedDecl
 import nl.esi.xtext.expressions.expression.ParameterizedRef
@@ -89,7 +91,12 @@ class ParameterizedDeclOverloadScope implements IScope {
                 val arg = boundArgs.get(i)
                 val actualType = param.type.inferActualType(arg)?.typeObject
                 val argType = typeOf(arg)
-                if (!argType.subTypeOf(actualType)) {
+                // An untyped vec/map literal (e.g. 'vec []') has no bottom-up type and, while linking, no
+                // top-down type either (the callee is what is being resolved): treat it as a wildcard.
+                // The validator checks it against the parameter type once linking is done.
+                if (argType === null && arg.isUntypedCollectionLiteral) {
+                    // matches any parameter
+                } else if (!argType.subTypeOf(actualType)) {
                     return false
                 }
             }
@@ -102,6 +109,14 @@ class ParameterizedDeclOverloadScope implements IScope {
 
         // Phase 1: Exact match (name + arity + types)
         return exactMatches
+    }
+
+    private def boolean isUntypedCollectionLiteral(Expression arg) {
+        switch (arg) {
+            ExpressionVector: arg.typeAnnotation === null
+            ExpressionMap: arg.typeAnnotation === null
+            default: false
+        }
     }
 
     private def ParameterizedDecl getParameterizedDecl(IEObjectDescription desc) {

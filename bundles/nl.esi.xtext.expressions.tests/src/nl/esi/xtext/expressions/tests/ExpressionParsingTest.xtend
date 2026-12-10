@@ -81,6 +81,46 @@ class ExpressionParsingTest {
         val txt = EcoreUtil3.serialize(result);
         println(txt)
     }
+
+    @Test
+    def void saveModelVectorWithoutTypeAnnotationRoundTrips() {
+        // The type annotation is optional (inferred - see ExpressionsUtilities#typeOf); when the author
+        // did not write one, the serializer must not reintroduce it either.
+        val input = '''
+        int[] v = vec [1, 2, 3]'''
+        val result = parseHelper.parse(input)
+        EcoreUtil3.validate(result)
+
+        val txt = EcoreUtil3.serialize(result)
+        Assertions.assertEquals(input, txt)
+    }
+
+    @Test
+    def void saveModelRecWithoutTypeRoundTrips() {
+        val input = '''
+        record Person {
+            string name
+        }
+        Person p = rec { name = "A" }'''
+        val result = parseHelper.parse(input)
+        Assertions.assertTrue(result.eResource.errors.isEmpty, "Unexpected errors: " + result.eResource.errors.join(", "))
+
+        val record = result.variables.head.expression as nl.esi.xtext.expressions.expression.ExpressionRecord
+        Assertions.assertNull(record.type, "'rec' must leave the explicit type unset")
+        Assertions.assertTrue(EcoreUtil3.serialize(result).contains("rec"), "'rec' keyword must be preserved on save")
+    }
+
+    @Test
+    def void saveModelVectorWithTypeAnnotationRoundTrips() {
+        // Backward compatibility: an explicit annotation must still be preserved verbatim on save.
+        val input = '''
+        int[] v = <int[]>[1, 2, 3]'''
+        val result = parseHelper.parse(input)
+        EcoreUtil3.validate(result)
+
+        val txt = EcoreUtil3.serialize(result)
+        Assertions.assertEquals(input, txt)
+    }
     
 }
 

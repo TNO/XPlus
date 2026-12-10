@@ -245,8 +245,14 @@ ExpressionVariable:
     variable=[Variable | ID]
 ;
 
+/*
+ * A record literal: either with an explicit record type, e.g. 'Person { name = "A" }', or with the
+ * 'rec' keyword and no type, e.g. 'rec { name = "A" }'. In the latter case 'type' is left unset and
+ * the record type must be inferred top-down from the expected type (see ExpressionsUtilities#expectedTypeOf).
+ */
 ExpressionRecord: 
-    type = [types::RecordTypeDecl | QualifiedName] '{' (fields+=Field (',' fields+=Field)*)? '}'
+    {ExpressionRecord}
+    ( type = [types::RecordTypeDecl | QualifiedName] | 'rec' ) '{' (fields+=Field (',' fields+=Field)*)? '}'
 ;
 
 Field:
@@ -257,9 +263,26 @@ ExpressionAny :
     {ExpressionAny} "*"
 ;
 
+/*
+ * Vector and map literals come in two forms:
+ *   1. With an explicit type annotation (original syntax):  <int[]>[1, 2, 3]   <map<int,string>>{1 -> "a"}
+ *   2. With a keyword prefix and no annotation, the type being inferred from the elements/pairs
+ *      (or top-down from the expected type for an empty literal, see ExpressionsUtilities#typeOf):
+ *         vec [1, 2, 3]      map {1 -> "a", 2 -> "b"}
+ * A bare '[...]' / '{...}' is deliberately NOT a literal: it clashed with derived languages. The keyword
+ * makes the start of each literal unambiguous ('<' vs 'vec' vs 'map'), requiring only 1 token of lookahead.
+ * (Records use 'rec', see ExpressionRecord; they cannot be inferred from a bare '{...}' since that is
+ * ambiguous with a map.)
+ */
 ExpressionTypeAnnotated returns Expression:
-    TypeAnnotation( ({ExpressionVector.typeAnnotation = current} '[' (elements += Expression (',' elements += Expression)*)? ']') |
-                    ({ExpressionMap.typeAnnotation = current} '{' (pairs += Pair (',' pairs += Pair)*)? '}'))
+    TypeAnnotation
+    ( {ExpressionVector.typeAnnotation=current} '[' (elements += Expression (',' elements += Expression)*)? ']'
+    | {ExpressionMap.typeAnnotation=current} '{' (pairs += Pair (',' pairs += Pair)*)? '}'
+    )
+  |
+    ( {ExpressionVector} 'vec' '[' (elements += Expression (',' elements += Expression)*)? ']'
+    | {ExpressionMap} 'map' '{' (pairs += Pair (',' pairs += Pair)*)? '}'
+    )
 ;
 
 TypeAnnotation :

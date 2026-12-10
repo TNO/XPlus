@@ -49,8 +49,9 @@ class ExpressionScopeProvider extends AbstractExpressionScopeProvider {
             ExpressionEnumLiteral case reference == ExpressionPackage.Literals.EXPRESSION_ENUM_LITERAL__LITERAL: {
                 return scopeFor(context.type.literals)
             }
+            // Only reached for content assist on a not-yet-built Field (the Field case below handles linking).
             ExpressionRecord case reference == ExpressionPackage.Literals.FIELD__RECORD_FIELD: {
-                return scopeFor(context.type.allFields)
+                return scopeFor(context.recordTypeOf?.allFields ?: #[])
             }
             ExpressionRecordAccess case reference == ExpressionPackage.Literals.EXPRESSION_RECORD_ACCESS__FIELD: {
                 val type = context.record.typeOf
@@ -58,7 +59,7 @@ class ExpressionScopeProvider extends AbstractExpressionScopeProvider {
             }
             Field case reference == ExpressionPackage.Literals.FIELD__RECORD_FIELD: {
                 val rec = context.eContainer
-                return rec instanceof ExpressionRecord ? scopeFor(rec.type.allFields) : IScope.NULLSCOPE
+                return rec instanceof ExpressionRecord ? scopeFor(rec.recordTypeOf?.allFields ?: #[]) : IScope.NULLSCOPE
             }
             ParameterizedRef case ExpressionPackage.Literals.PARAMETERIZED_DECL.isSuperTypeOf(reference.EReferenceType): {
                 // References to ParameterizedDecls with arguments (e.g. ExpressionFunctionCall, or ParameterizedRefs
@@ -92,7 +93,7 @@ class ExpressionScopeProvider extends AbstractExpressionScopeProvider {
             }
             ExpressionVector: {
                 val vct = typeOf(context)
-                vct === null ? null : vct.elementType
+                vct === null || !vct.vectorType ? null : vct.elementType
             }
         }
         return type ?: super.getContextType(context, reference)

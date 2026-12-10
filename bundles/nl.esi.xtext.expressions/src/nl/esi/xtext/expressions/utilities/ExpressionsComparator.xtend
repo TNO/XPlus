@@ -80,17 +80,18 @@ class ExpressionsComparator extends TypesComparator {
 	}
 	
 	def dispatch boolean compare(ExpressionRecord exp1, ExpressionRecord exp2){
-		if(exp1.type !== exp2.type) return false
+                if(ExpressionsUtilities.recordTypeOf(exp1) !== ExpressionsUtilities.recordTypeOf(exp2)) return false
 		compareLists(exp1.fields.map[exp], exp2.fields.map[exp])
 	}
 	
 	def dispatch boolean compare(ExpressionVector exp1, ExpressionVector exp2){
-		if(! exp1.typeAnnotation.type.sameAs(exp2.typeAnnotation.type)) return false
+		// The type annotation is optional (inferred when absent): only compare it when both are explicit
+		if(exp1.typeAnnotation !== null && exp2.typeAnnotation !== null && ! exp1.typeAnnotation.type.sameAs(exp2.typeAnnotation.type)) return false
 		exp1.elements.compareLists(exp2.elements) 
 	}
 	
 	def dispatch boolean compare(ExpressionMap exp1, ExpressionMap exp2){
-		if(! exp1.typeAnnotation.type.sameAs(exp2.typeAnnotation.type)) return false
+		if(exp1.typeAnnotation !== null && exp2.typeAnnotation !== null && ! exp1.typeAnnotation.type.sameAs(exp2.typeAnnotation.type)) return false
 		exp1.pairs.compareLists(exp2.pairs) 
 	}
 	

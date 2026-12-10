@@ -632,14 +632,14 @@ class DefaultExpressionFunctionsTest extends ExpressionEvaluatorTestBase {
     def void call_add_sourceVectorUnmodified() {
         assertEval('''
             «TYPES»
-            int[] vec = <int[]> [1, 2]
+            int[] vecBefore = <int[]> [1, 2]
             int[] added = <int[]> [1, 2, 3]
             int[] vecAfter = <int[]> [1, 2]
         ''', '''
             «TYPES»
-            int[] vec = <int[]> [1, 2]
-            int[] added = add(vec, 3)
-            int[] vecAfter = vec
+            int[] vecBefore = <int[]> [1, 2]
+            int[] added = add(vecBefore, 3)
+            int[] vecAfter = vecBefore
         ''')
     }
 
@@ -647,14 +647,14 @@ class DefaultExpressionFunctionsTest extends ExpressionEvaluatorTestBase {
     def void call_at_sourceVectorUnmodified() {
         assertEval('''
             «TYPES»
-            int[] vec = <int[]> [10, 20, 30]
+            int[] vecBefore = <int[]> [10, 20, 30]
             int[] modified = <int[]> [10, 99, 30]
             int[] vecAfter = <int[]> [10, 20, 30]
         ''', '''
             «TYPES»
-            int[] vec = <int[]> [10, 20, 30]
-            int[] modified = at(vec, 1, 99)
-            int[] vecAfter = vec
+            int[] vecBefore = <int[]> [10, 20, 30]
+            int[] modified = at(vecBefore, 1, 99)
+            int[] vecAfter = vecBefore
         ''')
     }
 

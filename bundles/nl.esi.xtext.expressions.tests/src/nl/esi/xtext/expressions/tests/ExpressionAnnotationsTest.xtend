@@ -56,7 +56,7 @@ class ExpressionAnnotationsTest {
     @Test
     def void testFunctionCall() {
         val result = parseHelper.parse('''
-            int[] test = [1,2,3,4]
+            int[] test = vec [1,2,3,4]
             @index (1)
             int x = get( test,2)
             int y = get( test,3)

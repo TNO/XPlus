@@ -13,17 +13,18 @@
 package nl.esi.xtext.expressions.ide.contentassist
 
 import com.google.inject.Inject
+import nl.esi.xtext.expressions.expression.Expression
 import nl.esi.xtext.expressions.expression.ExpressionMap
 import nl.esi.xtext.expressions.expression.ExpressionVector
 import nl.esi.xtext.expressions.expression.Field
 import nl.esi.xtext.expressions.expression.Pair
-import nl.esi.xtext.expressions.expression.TypeAnnotation
 import nl.esi.xtext.expressions.services.ExpressionGrammarAccess
+import nl.esi.xtext.expressions.utilities.ExpressionsUtilities
 import nl.esi.xtext.expressions.utilities.ProposalHelper
 import nl.esi.xtext.expressions.utilities.UnsupportedTypeException
 import nl.esi.xtext.types.types.EnumTypeDecl
-import nl.esi.xtext.types.types.MapTypeConstructor
 import nl.esi.xtext.types.types.Type
+import nl.esi.xtext.types.types.TypeObject
 import nl.esi.xtext.types.types.TypeReference
 import nl.esi.xtext.types.utilities.TypeUtilities
 import org.eclipse.xtext.Assignment
@@ -50,22 +51,51 @@ class ExpressionIdeProposalProvider extends AbstractExpressionIdeProposalProvide
         val feature = assignment.feature
         switch (object: context.currentModel) {
             Field case feature == 'exp': {
-                createDefaultValue(object.recordField.type, object.recordField.name, context, acceptor)
+                // The expected type of a field value is the field's type (null for an unresolved field)
+                val fieldType = object.recordField?.type
+                if (fieldType !== null) {
+                    createDefaultValue(fieldType, object.recordField.name, true, context, acceptor)
+                }
             }
             ExpressionVector case feature == 'elements': {
-                createDefaultValueEntry(object.typeAnnotation, null, context, acceptor)
+                createDefaultValueForElementOrKey(object, context, acceptor)
             }
             ExpressionMap case feature == 'key': {
-                createDefaultValueEntry(object.typeAnnotation, null, context, acceptor)
+                createDefaultValueForElementOrKey(object, context, acceptor)
             }
             Pair case feature == 'value': {
                 val container = object.eContainer
                 if (container instanceof ExpressionMap) {
-                    val mapType = container.typeAnnotation.type as MapTypeConstructor
-                    createDefaultValue(mapType.valueType, null, context, acceptor)
+                    // typeOf(map) is null while the value is still missing (nothing to infer from);
+                    // fall back to the annotation or the top-down expected type of the map.
+                    val mapType = mapTypeOf(container)
+                    val valueType = if (mapType !== null) TypeUtilities.getValueType(mapType)
+                    if (valueType !== null) {
+                        createDefaultValue(TypeUtilities.asType(valueType), null, hasKnownExpectedType(container), context, acceptor)
+                    }
                 }
             }
         }
+    }
+
+    /** The map type of {@code map}: inferred/annotated type, else the top-down expected type. */
+    protected def TypeObject mapTypeOf(ExpressionMap map) {
+        val type = ExpressionsUtilities.typeOf(map) ?: ExpressionsUtilities.expectedTypeOfAfterLinking(map)
+        return if (type !== null && TypeUtilities.isMapType(type)) type
+    }
+
+    /**
+     * Whether a type-less literal ({@code vec []}, {@code map {}}, {@code rec {..}}) can be resolved at the
+     * element/key/value positions of {@code vectorOrMap}: its element type is known from an explicit
+     * annotation or from a call-safe expected type. Otherwise the explicit forms must be proposed.
+     */
+    protected def boolean hasKnownExpectedType(Expression vectorOrMap) {
+        val annotated = switch (vectorOrMap) {
+            ExpressionVector: vectorOrMap.typeAnnotation?.type !== null
+            ExpressionMap: vectorOrMap.typeAnnotation?.type !== null
+            default: false
+        }
+        return annotated || ExpressionsUtilities.expectedTypeOfWithoutCalls(vectorOrMap) !== null
     }
 
     override protected _createProposals(RuleCall ruleCall, ContentAssistContext context, IIdeContentProposalAcceptor acceptor) {
@@ -80,41 +110,38 @@ class ExpressionIdeProposalProvider extends AbstractExpressionIdeProposalProvide
         super._createProposals(ruleCall, context, acceptor)
     }
 
-    protected def createDefaultValueEntry(TypeAnnotation typeAnn, String targetName, ContentAssistContext context, IIdeContentProposalAcceptor acceptor) {
-        val typeObj = TypeUtilities.getTypeObject(typeAnn.type)
-        if (TypeUtilities::isVectorType(typeObj) && TypeUtilities::getElementType(typeObj) instanceof EnumTypeDecl) {
-            createEnumValues(TypeUtilities::getElementType(typeObj) as EnumTypeDecl, context, acceptor)
-            return;
+    /**
+     * Proposes a default value for the next element of {@code vectorOrMap} - an {@link ExpressionVector}'s
+     * next {@code elements} entry, resp. an {@link ExpressionMap}'s next {@code key}: the element type
+     * (resp. key type) of its type, whether explicitly annotated or inferred from already-typed
+     * elements/pairs when {@code typeAnnotation} was omitted (see {@link ExpressionsUtilities#typeOf}).
+     * Proposes nothing (rather than failing) when the type cannot be determined yet - e.g. the first
+     * element of a not-yet-annotated literal, where there is nothing to infer from.
+     */
+    protected def createDefaultValueForElementOrKey(Expression vectorOrMap, ContentAssistContext context, IIdeContentProposalAcceptor acceptor) {
+        val containerType = ExpressionsUtilities.typeOf(vectorOrMap) ?: ExpressionsUtilities.expectedTypeOfAfterLinking(vectorOrMap)
+        val TypeObject elementOrKeyType = if (TypeUtilities.isVectorType(containerType)) {
+            TypeUtilities.getElementType(containerType)
+        } else if (TypeUtilities.isMapType(containerType)) {
+            TypeUtilities.getKeyType(containerType)
         }
-
-        try {
-            val defaultValue = createDefaultValueEntry(typeAnn, targetName, context)
-            val proposal = proposalCreator.createProposal(defaultValue, context, [ entry |
-                entry.kind = ContentAssistEntry.KIND_SNIPPET
-                entry.label = ProposalHelper.getTypeName(typeAnn)
-                entry.description = 'Default Value'
-                entry.documentation = defaultValue
-            ])
-            if (proposal !== null) {
-                acceptor.accept(proposal, TEMPLATE_DEFAULT_PRIORITY);
-            }
-        } catch (UnsupportedTypeException e) {
-            // Ignore
+        if (elementOrKeyType !== null) {
+            createDefaultValue(TypeUtilities.asType(elementOrKeyType), null, hasKnownExpectedType(vectorOrMap), context, acceptor)
         }
     }
 
-    protected def String createDefaultValueEntry(TypeAnnotation typeAnn, String targetName, ContentAssistContext context) {
-        return ProposalHelper.defaultValue(typeAnn, targetName)
-    }
-
-    protected def createDefaultValue(Type type, String targetName, ContentAssistContext context, IIdeContentProposalAcceptor acceptor) {
+    /**
+     * @param expectedTypeKnown whether the position has a call-safe expected type, so type-less literals
+     * ({@code vec []}, {@code map {}}, {@code rec {..}}) resolve there; otherwise explicit forms are proposed.
+     */
+    protected def createDefaultValue(Type type, String targetName, boolean expectedTypeKnown, ContentAssistContext context, IIdeContentProposalAcceptor acceptor) {
         if (type instanceof TypeReference && type.type instanceof EnumTypeDecl) {
             createEnumValues(type.type as EnumTypeDecl, context, acceptor)
             return;
         }
 
         try {
-            val defaultValue = createDefaultValueEntry(type, targetName, context)
+            val defaultValue = createDefaultValueEntry(type, targetName, expectedTypeKnown, context)
             val proposal = proposalCreator.createProposal(defaultValue, context, [ entry |
                 entry.kind = ContentAssistEntry.KIND_SNIPPET
                 entry.label = ProposalHelper.getTypeName(type)
@@ -129,8 +156,13 @@ class ExpressionIdeProposalProvider extends AbstractExpressionIdeProposalProvide
         }
     }
 
-    protected def String createDefaultValueEntry(Type type, String targetName, ContentAssistContext context) {
-        return ProposalHelper.defaultValue(type, targetName)
+    /**
+     * {@code type} is exactly the type expected at the insertion point. If {@code expectedTypeKnown} the
+     * language itself can resolve that type, so the type-less literals are proposed; otherwise explicit
+     * forms, see {@link ProposalHelper#defaultValue(Type, String, boolean)}.
+     */
+    protected def String createDefaultValueEntry(Type type, String targetName, boolean expectedTypeKnown, ContentAssistContext context) {
+        return ProposalHelper.defaultValue(type, targetName, expectedTypeKnown)
     }
 
     protected def createEnumValues(EnumTypeDecl type, ContentAssistContext context, IIdeContentProposalAcceptor acceptor) {

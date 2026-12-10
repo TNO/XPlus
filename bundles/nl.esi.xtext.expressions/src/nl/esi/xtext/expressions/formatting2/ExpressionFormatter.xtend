@@ -221,7 +221,11 @@ class ExpressionFormatter extends TypesFormatter {
     def dispatch void format(ExpressionRecord expr, extension IFormattableDocument document) {
         val rFinder = expr.regionFor
 
-        expr.type.append(oneSpace)
+        if (expr.type !== null) {
+            expr.type.append(oneSpace)
+        } else {
+            rFinder.keyword('rec')?.append(oneSpace)
+        }
 
         // The next two formatting rules result in an
         // org.eclipse.xtext.formatting2.internal.ConflictingRegionsException: Conflicting Regions.
@@ -230,7 +234,7 @@ class ExpressionFormatter extends TypesFormatter {
 
         expr.fields.forEach[format]
 
-        rFinder.keyword(expressionRecordAccess.commaKeyword_2_1_0)?.prepend(noSpace).append(oneSpace)
+        rFinder.keyword(expressionRecordAccess.commaKeyword_3_1_0)?.prepend(noSpace).append(oneSpace)
         if (!expr.fields.isEmpty) {
             expr.fields.last.prepend(oneSpace)
         }
@@ -250,7 +254,10 @@ class ExpressionFormatter extends TypesFormatter {
 
         expressionVector.elements.forEach[format]
 
-        rFinder.keyword(expressionTypeAnnotatedAccess.commaKeyword_1_0_2_1_0).prepend(noSpace).append(oneSpace)
+        // 'vec' keyword (only present without type annotation) followed by one space
+        rFinder.keyword('vec')?.append(oneSpace)
+        // All commas of both the annotated and the 'vec' form
+        rFinder.keywords(',').forEach[prepend(noSpace).append(oneSpace)]
         if (!expressionVector.elements.isEmpty) {
             expressionVector.elements.last.prepend(oneSpace)
         }
@@ -266,7 +273,10 @@ class ExpressionFormatter extends TypesFormatter {
 
         expressionMap.pairs.forEach[format]
 
-        rFinder.keyword(expressionTypeAnnotatedAccess.commaKeyword_1_1_2_1_0).prepend(noSpace).append(oneSpace)
+        // 'map' keyword (only present without type annotation) followed by one space
+        rFinder.keyword('map')?.append(oneSpace)
+        // All commas of both the annotated and the 'map' form
+        rFinder.keywords(',').forEach[prepend(noSpace).append(oneSpace)]
         if (!expressionMap.pairs.isEmpty) {
             expressionMap.pairs.last.prepend(oneSpace)
         }

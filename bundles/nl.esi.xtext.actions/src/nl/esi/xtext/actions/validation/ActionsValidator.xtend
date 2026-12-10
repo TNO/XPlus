@@ -46,7 +46,8 @@ class ActionsValidator extends AbstractActionsValidator {
 	@Check
 	def checkTypingAssignment(AssignmentAction act){
 		val t = act?.exp?.typeOf
-		if(!t.subTypeOf(act.assignment?.type.typeObject)){ 
+		// An untyped expression (e.g. an unresolvable literal) reports its own error
+		if(t !== null && !t.subTypeOf(act.assignment?.type.typeObject)){ 
 			error("Type mismatch: actual type does not match the expected type", ActionsPackage.Literals.ASSIGNMENT_ACTION__EXP)
 		}
 	} 
@@ -58,7 +59,7 @@ class ActionsValidator extends AbstractActionsValidator {
 	@Check
 	def checkTypingFieldAssignment(RecordFieldAssignmentAction act){
 		val t = act.exp?.typeOf
-		if(!t.subTypeOf(act.fieldAccess?.typeOf)){
+		if(t !== null && !t.subTypeOf(act.fieldAccess?.typeOf)){
 			error("Type mismatch: actual type does not match the expected type", ActionsPackage.Literals.RECORD_FIELD_ASSIGNMENT_ACTION__EXP)
 		}	
 	} 
