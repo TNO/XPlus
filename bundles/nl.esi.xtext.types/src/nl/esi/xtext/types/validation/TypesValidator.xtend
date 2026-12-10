@@ -57,8 +57,9 @@ class TypesValidator extends AbstractTypesValidator {
 
         // Used because the resource with the predefined types is somehow not loaded by the resource description provider
         val importedTypes = BasicTypes.allBasicTypes.map[fqn].toList
+        // Use the exported (qualified) name, such that languages can place types in their own namespace
         importedTypes += importedURIs.flatMap[resourceDescription.getExportedObjectsByType(TypesPackage.Literals.TYPE_DECL)].map[
-            EcoreUtil.resolve(EObjectOrProxy, decl.eResource).fqn]
+            name.toString]
 
         for (duplicate : importedTypes.groupBy[it].filter[k, v|v.size > 1].keySet) {
             error("Imports contain duplicate type with name " + duplicate, decl,
