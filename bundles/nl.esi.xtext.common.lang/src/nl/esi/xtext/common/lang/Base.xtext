@@ -98,14 +98,8 @@ DOUBLE returns ecore::EDouble:
     INT (('.' INT) | (('E' | 'e') ('+'|'-')? INT) | ('.' INT ('E' | 'e') ('+'|'-')? INT))
 ;
 
-/*
- * Note: a datatype rule consisting of a single rule call gets no entry in the generated
- * content assist NameMappings, causing a NullPointerException in the LSP content assist.
- * The optional '+' makes it a group, which avoids this. A '-' sign is deliberately not
- * allowed, as it is ambiguous with range syntax such as 'LONG - LONG' in inheriting languages.
- */
 LONG returns ecore::ELong:
-    '+'? INT
+    INT
 ;
 
 /*
