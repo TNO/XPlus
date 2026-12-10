@@ -10,10 +10,13 @@
 package nl.esi.xplus.xtext.generator.ide.contentassist
 
 import com.google.inject.Inject
+import java.util.Collection
 import java.util.List
+import org.eclipse.xtext.AbstractElement
 import org.eclipse.xtext.AbstractRule
 import org.eclipse.xtext.Assignment
 import org.eclipse.xtext.Grammar
+
 import org.eclipse.xtext.xtext.generator.XtextGeneratorNaming
 import org.eclipse.xtext.xtext.generator.model.FileAccessFactory
 import org.eclipse.xtext.xtext.generator.model.GuiceModuleAccess
@@ -66,6 +69,21 @@ class IdeContentAssistFragment2 extends ContentAssistFragment2 {
                     grammar.getProposalProviderClass
                 ).contributeTo(language.ideGenModule);
 
+        // Replace the generated content assist parser by a safe one, see generateSafeContentAssistParserStub
+        if (projectConfig.genericIde.src !== null) {
+            generateSafeContentAssistParserStub
+            new GuiceModuleAccess.BindingFactory()
+                    .addTypeToType(
+                        new TypeReference("org.eclipse.xtext.ide.editor.contentassist.antlr.IContentAssistParser"),
+                        grammar.safeContentAssistParserClass
+                    ).contributeTo(language.ideGenModule);
+            new GuiceModuleAccess.BindingFactory()
+                    .addTypeToType(
+                        new TypeReference("org.eclipse.xtext.ide.editor.contentassist.antlr.IContentAssistParser"),
+                        grammar.safeContentAssistParserClass
+                    ).contributeTo(language.eclipsePluginGenModule);
+        }
+
         if (projectConfig.genericIde.srcGen !== null) {
             // generate the 'Abstract...IdeProposalProvider'
             generateGenJavaProposalProvider
@@ -108,6 +126,35 @@ class IdeContentAssistFragment2 extends ContentAssistFragment2 {
                     grammar.getProposalProviderClass
                 ).contributeTo(language.eclipsePluginGenModule);
 
+    }
+
+    def protected TypeReference getSafeContentAssistParserClass(Grammar g) {
+        return new TypeReference(g.genericIdeBasePackage + ".contentassist.Safe" + g.simpleName + "Parser")
+    }
+
+    /**
+     * Xtext generates no NameMappings entry for datatype rules that consist of a single rule call
+     * (e.g. 'LONG: INT;'), which causes a NullPointerException in content assist. The safe parser
+     * skips such elements. The stub is only written once, existing files are not overwritten.
+     */
+    def protected generateSafeContentAssistParserStub() {
+        val generatedParser = new TypeReference(
+            grammar.genericIdeBasePackage + ".contentassist.antlr." + grammar.simpleName + "Parser"
+        )
+        val followElement = new TypeReference("org.eclipse.xtext.ide.editor.contentassist.antlr.FollowElement")
+        fileAccessFactory.createJavaFile(grammar.safeContentAssistParserClass, '''
+            /**
+             * Content assist parser that skips grammar elements without a generated rule name mapping.
+             */
+            public class «grammar.safeContentAssistParserClass.simpleName» extends «generatedParser» {
+                @Override
+                protected «Collection»<«AbstractElement»> getElementsToParse(«followElement» element) {
+                    return super.getElementsToParse(element).stream()
+                            .filter(e -> getRuleName(unwrapSingleElementGroups(e)) != null)
+                            .toList();
+                }
+            }
+        ''').writeTo(projectConfig.genericIde.src)
     }
 
     override generateXtendProposalProviderStub() {

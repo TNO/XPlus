@@ -17,7 +17,8 @@ Require-Bundle: org.eclipse.xtext;bundle-version="[2.22.0,2.45.0)",
  org.eclipse.xtext.xbase.lib,
  org.eclipse.xtend.lib,
  org.eclipse.xtend.lib.macro,
- org.eclipse.emf.mwe.utils
+ org.eclipse.emf.mwe.utils,
+ com.google.inject
 Import-Package: org.slf4j;version="1.7.36"
 Automatic-Module-Name: nl.esi.xplus.xtext.generator
 Bundle-RequiredExecutionEnvironment: JavaSE-25
